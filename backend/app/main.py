@@ -1,13 +1,16 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.database import engine, Base, SessionLocal
 from app.core.security import get_password_hash
+from app.core.logger import logger
 from app.models.user import User
 from app.models.backup import BackupSchedule, BackupHistory
 from app.models.infrastructure import SystemAlertConfig, SystemPeakMetric, SystemConnectionHistory
+from app.models.webinar import Webinar, WebinarChatMessage, WebinarOffer, WebinarAttendee
 from app.api.v1.api import api_router
 from app.services.scheduler import setup_scheduler, scheduler
 
@@ -45,16 +48,36 @@ def init_superadmin():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Create tables
-    Base.metadata.create_all(bind=engine)
-    # Ensure columns exist on already created tables
-    with engine.connect() as conn:
-        from sqlalchemy import text
+    # Retry loop com backoff para aguardar o Postgres iniciar com segurança
+    import time
+    for attempt in range(1, 11):
         try:
-            conn.execute(text("ALTER TABLE invites ADD COLUMN IF NOT EXISTS used_by_email VARCHAR;"))
-            conn.commit()
-        except Exception:
-            pass
+            Base.metadata.create_all(bind=engine)
+            break
+        except Exception as e:
+            if attempt == 10:
+                logger.error(f"Falha ao conectar com o banco de dados após 10 tentativas: {e}")
+                raise e
+            logger.warning(f"Banco de dados ainda iniciando (tentativa {attempt}/10). Aguardando 2s...")
+            time.sleep(2)
+
+    # Ensure columns exist on already created tables
+    try:
+        with engine.connect() as conn:
+            from sqlalchemy import text
+            try:
+                conn.execute(text("ALTER TABLE invites ADD COLUMN IF NOT EXISTS used_by_email VARCHAR;"))
+                conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS active_session_id VARCHAR(100);"))
+                conn.execute(text("ALTER TABLE webinars ADD COLUMN IF NOT EXISTS logo_url TEXT;"))
+                conn.execute(text("ALTER TABLE webinars ADD COLUMN IF NOT EXISTS landing_page_config JSON;"))
+                conn.execute(text("ALTER TABLE webinars ADD COLUMN IF NOT EXISTS transmission_type VARCHAR(50) DEFAULT 'recorded';"))
+                conn.execute(text("ALTER TABLE webinars ADD COLUMN IF NOT EXISTS meet_url TEXT;"))
+                conn.commit()
+            except Exception:
+                pass
+    except Exception as e:
+        logger.warning(f"Aviso na verificação de colunas adicionais: {e}")
+
     # Seed initial superadmin from env
     init_superadmin()
     # Inicializa agendador de backup automático em background
@@ -77,6 +100,14 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    logger.error(f"Erro inesperado em {request.method} {request.url.path}: {exc}")
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Erro interno do servidor. Tente novamente mais tarde."}
+    )
 
 app.include_router(api_router, prefix=settings.API_V1_STR)
 

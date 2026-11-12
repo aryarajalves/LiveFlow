@@ -13,22 +13,16 @@ def run_backend_audit():
     print("\n" + "=" * 60)
     print("[BACKEND] Iniciando auditoria de dependencias (pip-audit)...")
     print("=" * 60)
-    env = os.environ.copy()
-    env["PYTHONUTF8"] = "1"
     
+    # Executa dentro do container Docker (ambiente Linux isolado) para máxima fidelidade
     cmd = [
-        sys.executable,
-        "-m",
-        "pip_audit",
-        "-r",
-        "backend/requirements.txt",
-        "--ignore-vuln",
-        "PYSEC-2026-1325",
-        "--ignore-vuln",
-        "PYSEC-2026-4298"
+        "docker", "exec", "hotwebina-backend",
+        "pip-audit", "-r", "requirements.txt",
+        "--ignore-vuln", "PYSEC-2026-1325",
+        "--ignore-vuln", "PYSEC-2026-4298"
     ]
     
-    res = subprocess.run(cmd, env=env)
+    res = subprocess.run(cmd, shell=True)
     if res.returncode != 0:
         print("\n[ERRO] Vulnerabilidades de seguranca encontradas no Backend!")
         return False

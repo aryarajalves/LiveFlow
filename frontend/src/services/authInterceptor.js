@@ -6,13 +6,18 @@ export const AUTH_EXPIRED_EVENT = 'auth:session_expired';
 
 /**
  * Dispara o evento de expiração de sessão e limpa os dados de autenticação locais.
+ * Aceita uma mensagem explicativa opcional (ex: deslogado por login concorrente).
  */
-export function handleSessionExpired() {
+export function handleSessionExpired(message) {
   localStorage.removeItem('auth_token');
   localStorage.removeItem('auth_user');
   localStorage.removeItem('active_tab');
   localStorage.removeItem('active_subtab_usermanagement');
-  window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
+  window.dispatchEvent(
+    new CustomEvent(AUTH_EXPIRED_EVENT, {
+      detail: { message: message || 'Sua sessão expirou. Por favor, faça login novamente.' },
+    })
+  );
 }
 
 let isInterceptorInstalled = false;
@@ -44,7 +49,19 @@ export function setupAuthInterceptor() {
       const isLoginEndpoint = url.includes('/api/v1/auth/login');
 
       if (!isLoginEndpoint) {
-        handleSessionExpired();
+        let message = '';
+        if (typeof response.clone === 'function') {
+          try {
+            const clone = response.clone();
+            const data = await clone.json();
+            if (data && data.detail) {
+              message = data.detail;
+            }
+          } catch (_) {
+            // Caso a resposta não seja JSON válido
+          }
+        }
+        handleSessionExpired(message);
       }
     }
 

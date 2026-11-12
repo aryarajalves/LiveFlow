@@ -14,6 +14,7 @@ class User(Base):
     hashed_password = Column(String, nullable=False)
     role = Column(String, nullable=False, default="user") # 'superadmin', 'admin', 'user'
     is_active = Column(Boolean, default=True)
+    active_session_id = Column(String, nullable=True)
     created_at = Column(DateTime, default=utc_now)
 
 

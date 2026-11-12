@@ -89,4 +89,20 @@ describe('authInterceptor', () => {
 
     window.removeEventListener(AUTH_EXPIRED_EVENT, listener);
   });
+
+  it('handleSessionExpired conveys custom disconnection reason in event detail', () => {
+    let capturedDetail = null;
+    const listener = vi.fn((e) => {
+      capturedDetail = e.detail;
+    });
+    window.addEventListener(AUTH_EXPIRED_EVENT, listener);
+
+    const reason = 'Sua conta foi conectada em outro dispositivo. Você foi desconectado por segurança.';
+    handleSessionExpired(reason);
+
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(capturedDetail).toEqual({ message: reason });
+
+    window.removeEventListener(AUTH_EXPIRED_EVENT, listener);
+  });
 });

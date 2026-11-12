@@ -1,0 +1,513 @@
+"""
+Testes unitários e de integração para o módulo de Webinars (Lives Simuladas / Evergreen).
+Valida:
+- CRUD de webinars com autenticação JWT;
+- Proteção estrita contra IDOR (usuários não podem acessar/editar webinars alheios);
+- Validação de unicidade de slugs;
+- Geração de URLs de upload direto para o Backblaze B2 (0 armazenamento no disco do servidor);
+- Relógio Mestre (Master Clock) e sincronização pública em tempo real;
+- Envio de comentários no chat público.
+"""
+from datetime import datetime, timezone
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.main import app
+from app.core.database import Base, get_db
+from app.core.config import settings
+from app.core.security import get_password_hash
+from app.models.user import User
+from app.models.webinar import Webinar, WebinarChatMessage, WebinarOffer
+from app.services.webinar_service import calculate_master_clock, generate_b2_video_upload_url
+
+SQLALCHEMY_DATABASE_URL = "sqlite:///:memory:"
+
+engine = create_engine(
+    SQLALCHEMY_DATABASE_URL,
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+def override_get_db():
+    db = TestingSessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+@pytest.fixture(autouse=True)
+def setup_database():
+    app.dependency_overrides[get_db] = override_get_db
+    Base.metadata.create_all(bind=engine)
+    db = TestingSessionLocal()
+    # Cria Superadmin
+    superadmin = User(
+        email=settings.SUPERADMIN_EMAIL,
+        name=settings.SUPERADMIN_NAME,
+        hashed_password=get_password_hash(settings.SUPERADMIN_PASSWORD),
+        role="superadmin",
+        is_active=True,
+    )
+    # Cria Produtor 1
+    producer1 = User(
+        email="produtor1@hotwebinar.com",
+        name="Produtor Alfa",
+        hashed_password=get_password_hash("Senha@1234"),
+        role="user",
+        is_active=True,
+    )
+    # Cria Produtor 2
+    producer2 = User(
+        email="produtor2@hotwebinar.com",
+        name="Produtor Beta",
+        hashed_password=get_password_hash("Senha@1234"),
+        role="user",
+        is_active=True,
+    )
+    db.add_all([superadmin, producer1, producer2])
+    db.commit()
+    db.close()
+    yield
+    Base.metadata.drop_all(bind=engine)
+    app.dependency_overrides.pop(get_db, None)
+
+client = TestClient(app)
+
+def get_auth_token(email: str, password: str = "Senha@1234") -> str:
+    res = client.post("/api/v1/auth/login", json={"email": email, "password": password})
+    assert res.status_code == 200
+    return res.json()["access_token"]
+
+
+# =========================================================================
+# TESTES DE CRUD & SEGURANÇA (IDOR)
+# =========================================================================
+
+def test_create_webinar_with_chat_and_offer():
+    token = get_auth_token("produtor1@hotwebinar.com")
+    payload = {
+        "title": "Webinar de Alta Conversão",
+        "slug": "alta-conversao",
+        "schedule_type": "just_in_time",
+        "video_url": "https://cdn.hotwebinar.com/videos/live.mp4",
+        "duration_seconds": 3600,
+        "base_viewers": 450,
+        "status": "active",
+        "chat_messages": [
+            {"offset_seconds": 30, "author_name": "Carlos", "message_text": "Boa noite!", "is_moderator": False},
+            {"offset_seconds": 90, "author_name": "Suporte", "message_text": "Sejam bem-vindos!", "is_moderator": True},
+        ],
+        "offer": {
+            "trigger_seconds": 1800,
+            "title": "Mentoria Exclusiva",
+            "description": "Apenas 10 vagas",
+            "original_price": "R$ 1.997",
+            "promo_price": "R$ 997",
+            "button_text": "QUERO A MENTORIA",
+            "checkout_url": "https://pay.hotmart.com/XYZ",
+            "countdown_seconds": 600,
+            "initial_spots": 10,
+        },
+    }
+    res = client.post("/api/v1/webinars", json=payload, headers={"Authorization": f"Bearer {token}"})
+    assert res.status_code == 201
+    data = res.json()
+    assert data["title"] == "Webinar de Alta Conversão"
+    assert data["slug"] == "alta-conversao"
+    assert len(data["chat_messages"]) == 2
+    assert len(data["offers"]) == 1
+    assert data["offers"][0]["promo_price"] == "R$ 997"
+
+
+def test_create_webinar_duplicate_slug_rejected():
+    token = get_auth_token("produtor1@hotwebinar.com")
+    payload = {
+        "title": "Primeiro Webinar",
+        "slug": "mesmo-slug",
+        "video_url": "https://cdn.hotwebinar.com/v1.mp4",
+    }
+    res1 = client.post("/api/v1/webinars", json=payload, headers={"Authorization": f"Bearer {token}"})
+    assert res1.status_code == 201
+
+    # Tenta criar com o mesmo slug
+    res2 = client.post("/api/v1/webinars", json=payload, headers={"Authorization": f"Bearer {token}"})
+    assert res2.status_code == 400
+    assert "já está em uso" in res2.json()["detail"]
+
+
+def test_idor_protection_between_producers():
+    token_p1 = get_auth_token("produtor1@hotwebinar.com")
+    token_p2 = get_auth_token("produtor2@hotwebinar.com")
+
+    # Produtor 1 cria o webinar
+    payload = {
+        "title": "Webinar Secreto P1",
+        "slug": "secreto-p1",
+        "video_url": "https://cdn.hotwebinar.com/v.mp4",
+    }
+    res_create = client.post("/api/v1/webinars", json=payload, headers={"Authorization": f"Bearer {token_p1}"})
+    webinar_id = res_create.json()["id"]
+
+    # Produtor 2 tenta visualizar os detalhes via rota autenticada
+    res_get = client.get(f"/api/v1/webinars/{webinar_id}", headers={"Authorization": f"Bearer {token_p2}"})
+    assert res_get.status_code == 403
+    assert "não autorizado" in res_get.json()["detail"].lower()
+
+    # Produtor 2 tenta atualizar o webinar de Produtor 1
+    res_update = client.put(f"/api/v1/webinars/{webinar_id}", json={"title": "Hacked"}, headers={"Authorization": f"Bearer {token_p2}"})
+    assert res_update.status_code == 403
+
+    # Produtor 2 tenta deletar o webinar de Produtor 1
+    res_del = client.delete(f"/api/v1/webinars/{webinar_id}", headers={"Authorization": f"Bearer {token_p2}"})
+    assert res_del.status_code == 403
+
+
+def test_update_and_delete_webinar_by_owner():
+    token = get_auth_token("produtor1@hotwebinar.com")
+    payload = {
+        "title": "Webinar Original",
+        "slug": "original-slug",
+        "video_url": "https://cdn.hotwebinar.com/orig.mp4",
+        "duration_seconds": 1800,
+    }
+    create_res = client.post("/api/v1/webinars", json=payload, headers={"Authorization": f"Bearer {token}"})
+    webinar_id = create_res.json()["id"]
+
+    # Atualiza
+    update_res = client.put(
+        f"/api/v1/webinars/{webinar_id}",
+        json={"title": "Webinar Atualizado", "base_viewers": 600},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert update_res.status_code == 200
+    assert update_res.json()["title"] == "Webinar Atualizado"
+    assert update_res.json()["base_viewers"] == 600
+
+    # Deleta
+    del_res = client.delete(f"/api/v1/webinars/{webinar_id}", headers={"Authorization": f"Bearer {token}"})
+    assert del_res.status_code == 204
+
+    # Busca após deleção
+    get_res = client.get(f"/api/v1/webinars/{webinar_id}", headers={"Authorization": f"Bearer {token}"})
+    assert get_res.status_code == 404
+
+
+# =========================================================================
+# TESTES DE UPLOAD DIRETO PARA BACKBLAZE B2 (ZERO STORAGE LOCAL)
+# =========================================================================
+
+def test_presigned_upload_url_generation():
+    from unittest.mock import patch
+    token = get_auth_token("produtor1@hotwebinar.com")
+    payload = {"filename": "minha_aula_ao_vivo.mp4", "content_type": "video/mp4"}
+
+    # Caso 1: Sem credenciais configuradas, deve retornar 400 orientativo
+    with patch("app.services.webinar_service.is_b2_configured", return_value=False):
+        res_unconfigured = client.post("/api/v1/webinars/upload-url", json=payload, headers={"Authorization": f"Bearer {token}"})
+        assert res_unconfigured.status_code == 400
+        assert "Backblaze B2 não está configurado" in res_unconfigured.json()["detail"]
+
+    # Caso 2: Com credenciais válidas ativas, gera URL pré-assinada
+    with patch("app.services.webinar_service.is_b2_configured", return_value=True), \
+         patch("app.services.webinar_service.get_s3_client") as mock_s3:
+        mock_s3.return_value.generate_presigned_url.return_value = "https://s3.backblaze.com/test-upload"
+        with patch("app.services.webinar_service.settings") as mock_settings:
+            mock_settings.B2_BUCKET_NAME = "meu-bucket-real"
+            mock_settings.BACKBLAZE_CDN_URL = "https://cdn.exemplo.com"
+            res2 = client.post("/api/v1/webinars/upload-url", json=payload, headers={"Authorization": f"Bearer {token}"})
+            assert res2.status_code == 200
+            data = res2.json()
+            assert "upload_url" in data
+            assert "s3_key" in data
+            assert "public_url" in data
+            assert "minha_aula_ao_vivo.mp4" in data["s3_key"]
+
+
+# =========================================================================
+# TESTES DE SINCRONIZAÇÃO PÚBLICA & MASTER CLOCK
+# =========================================================================
+
+def test_public_sync_master_clock():
+    token = get_auth_token("produtor1@hotwebinar.com")
+    payload = {
+        "title": "Live Master Clock",
+        "slug": "live-sincronizada",
+        "schedule_type": "just_in_time",
+        "video_url": "https://cdn.hotwebinar.com/stream.mp4",
+        "duration_seconds": 3600,
+        "base_viewers": 300,
+        "status": "active",
+        "chat_messages": [
+            {"offset_seconds": 0, "author_name": "Mod", "message_text": "Live iniciada!", "is_moderator": True},
+            {"offset_seconds": 3500, "author_name": "Final", "message_text": "Quase no fim!", "is_moderator": False},
+        ],
+        "offer": {
+            "trigger_seconds": 60,
+            "title": "Oferta Relâmpago",
+            "promo_price": "R$ 497",
+            "checkout_url": "https://checkout.com/xyz",
+        },
+    }
+    client.post("/api/v1/webinars", json=payload, headers={"Authorization": f"Bearer {token}"})
+
+    # Consulta pública sem token de autorização
+    res_sync = client.get("/api/v1/webinars/public/live-sincronizada/sync")
+    assert res_sync.status_code == 200
+    data = res_sync.json()
+    assert data["slug"] == "live-sincronizada"
+    assert data["total_duration"] == 3600
+    assert "current_time" in data
+    assert data["current_viewers"] >= 20
+    assert len(data["past_messages"]) >= 1
+
+
+def test_public_sync_draft_webinar_blocked():
+    token = get_auth_token("produtor1@hotwebinar.com")
+    payload = {
+        "title": "Live em Rascunho",
+        "slug": "rascunho-secreto",
+        "video_url": "https://cdn.hotwebinar.com/v.mp4",
+        "status": "draft",
+    }
+    client.post("/api/v1/webinars", json=payload, headers={"Authorization": f"Bearer {token}"})
+
+    # Deve bloquear acesso público
+    res = client.get("/api/v1/webinars/public/rascunho-secreto/sync")
+    assert res.status_code == 403
+    assert "não está disponível" in res.json()["detail"]
+
+
+def test_submit_public_chat_message():
+    token = get_auth_token("produtor1@hotwebinar.com")
+    payload = {
+        "title": "Live com Chat Aberto",
+        "slug": "live-chat-aberto",
+        "video_url": "https://cdn.hotwebinar.com/v.mp4",
+        "status": "active",
+    }
+    client.post("/api/v1/webinars", json=payload, headers={"Authorization": f"Bearer {token}"})
+
+    chat_payload = {
+        "offset_seconds": 120,
+        "author_name": "Visitante João",
+        "message_text": "Muito boa essa aula!",
+    }
+    res = client.post("/api/v1/webinars/public/live-chat-aberto/chat", json=chat_payload)
+    assert res.status_code == 201
+    data = res.json()
+    assert data["author_name"] == "Visitante João"
+    assert data["is_moderator"] is False
+
+
+def test_calculate_master_clock_fixed_time():
+    webinar = Webinar(
+        slug="clock-test",
+        title="Clock Test",
+        schedule_type="just_in_time",
+        video_url="https://video.mp4",
+        duration_seconds=900, # 15 min
+        base_viewers=200,
+        chat_messages=[],
+        offers=[],
+    )
+    # Simula exatamente 14h05m30s UTC -> Ciclo começou às 14h00m00s (5 min e 30s passados = 330s)
+    simulated_now = datetime(2026, 11, 10, 14, 5, 30, tzinfo=timezone.utc)
+    result = calculate_master_clock(webinar, now_utc=simulated_now)
+
+    assert result["current_time"] == 330.0
+    assert result["is_live"] is True
+    assert result["is_ended"] is False
+    assert result["current_viewers"] > 180
+
+
+# =========================================================================
+# TESTES DE LANDING PAGE E CAPTURA DE LEADS (INSCRIÇÃO)
+# =========================================================================
+
+def test_landing_page_public_info():
+    token = get_auth_token("produtor1@hotwebinar.com")
+    payload = {
+        "title": "Masterclass de Conversão",
+        "slug": "masterclass-lp",
+        "schedule_type": "just_in_time",
+        "video_url": "https://cdn.hotwebinar.com/v.mp4",
+        "status": "active",
+        "base_viewers": 380,
+    }
+    client.post("/api/v1/webinars", json=payload, headers={"Authorization": f"Bearer {token}"})
+
+    res = client.get("/api/v1/webinars/public/masterclass-lp/landing")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["title"] == "Masterclass de Conversão"
+    assert data["slug"] == "masterclass-lp"
+    assert data["schedule_type"] == "just_in_time"
+    assert "next_session_seconds" in data
+    assert "Começa em" in data["next_session_formatted"]
+
+
+def test_register_lead_and_list_with_idor():
+    token_p1 = get_auth_token("produtor1@hotwebinar.com")
+    token_p2 = get_auth_token("produtor2@hotwebinar.com")
+
+    # Produtor 1 cria webinar
+    payload = {
+        "title": "Webinar com Inscrição de Leads",
+        "slug": "webinar-leads",
+        "video_url": "https://cdn.hotwebinar.com/v.mp4",
+        "status": "active",
+    }
+    create_res = client.post("/api/v1/webinars", json=payload, headers={"Authorization": f"Bearer {token_p1}"})
+    webinar_id = create_res.json()["id"]
+
+    # Lead público se inscreve na Landing Page
+    lead_payload = {
+        "name": "Maria Silva",
+        "phone": "(11) 98765-4321",
+        "email": "maria.silva@exemplo.com",
+        "utm_source": "instagram_ads",
+        "utm_campaign": "lancamento_novembro",
+    }
+    reg_res = client.post("/api/v1/webinars/public/webinar-leads/register", json=lead_payload)
+    assert reg_res.status_code == 201
+    lead_data = reg_res.json()
+    assert lead_data["name"] == "Maria Silva"
+    assert lead_data["phone"] == "(11) 98765-4321"
+    assert lead_data["email"] == "maria.silva@exemplo.com"
+    assert lead_data["webinar_id"] == webinar_id
+
+    # Produtor 1 (dono) lista os inscritos
+    list_res = client.get(f"/api/v1/webinars/{webinar_id}/attendees", headers={"Authorization": f"Bearer {token_p1}"})
+    assert list_res.status_code == 200
+    attendees = list_res.json()
+    assert len(attendees) == 1
+    assert attendees[0]["name"] == "Maria Silva"
+
+    # Produtor 2 tenta espionar os leads do Produtor 1 (Proteção IDOR)
+    res_idor = client.get(f"/api/v1/webinars/{webinar_id}/attendees", headers={"Authorization": f"Bearer {token_p2}"})
+    assert res_idor.status_code == 403
+    assert "não autorizado" in res_idor.json()["detail"].lower()
+
+
+def test_create_and_register_google_meet_webinar():
+    token_p1 = get_auth_token("produtor1@hotwebinar.com")
+
+    # Produtor 1 cria webinar do tipo Google Meet
+    payload = {
+        "title": "Mentoria ao Vivo no Google Meet",
+        "slug": "mentoria-meet-ao-vivo",
+        "transmission_type": "google_meet",
+        "meet_url": "https://meet.google.com/xyz-abcd-efg",
+        "status": "active",
+    }
+    create_res = client.post("/api/v1/webinars", json=payload, headers={"Authorization": f"Bearer {token_p1}"})
+    assert create_res.status_code == 201
+    created = create_res.json()
+    assert created["transmission_type"] == "google_meet"
+    assert created["meet_url"] == "https://meet.google.com/xyz-abcd-efg"
+
+    # Landing page pública retorna dados do Meet
+    landing_res = client.get("/api/v1/webinars/public/mentoria-meet-ao-vivo/landing")
+    assert landing_res.status_code == 200
+    landing_data = landing_res.json()
+    assert landing_data["transmission_type"] == "google_meet"
+    assert landing_data["meet_url"] == "https://meet.google.com/xyz-abcd-efg"
+
+    # Inscrição do lead retorna meet_url para redirecionamento
+    lead_payload = {
+        "name": "Lucas Santos",
+        "phone": "+55 11 99999-8888",
+        "email": "lucas@exemplo.com",
+    }
+    reg_res = client.post("/api/v1/webinars/public/mentoria-meet-ao-vivo/register", json=lead_payload)
+    assert reg_res.status_code == 201
+    reg_data = reg_res.json()
+    assert reg_data["meet_url"] == "https://meet.google.com/xyz-abcd-efg"
+
+
+def test_create_and_sync_live_meeting_webinar():
+    token_p1 = get_auth_token("produtor1@hotwebinar.com")
+
+    # Produtor cria webinar do tipo LiveFlow Meet (Opção 02: sala própria embutida sem link externo)
+    payload = {
+        "title": "Reunião de Fechamento ao Vivo",
+        "slug": "reuniao-fechamento-liveflow",
+        "transmission_type": "live_meeting",
+        "status": "active",
+    }
+    create_res = client.post("/api/v1/webinars", json=payload, headers={"Authorization": f"Bearer {token_p1}"})
+    assert create_res.status_code == 201
+    created = create_res.json()
+    assert created["transmission_type"] == "live_meeting"
+
+    # Landing page pública
+    landing_res = client.get("/api/v1/webinars/public/reuniao-fechamento-liveflow/landing")
+    assert landing_res.status_code == 200
+    landing_data = landing_res.json()
+    assert landing_data["transmission_type"] == "live_meeting"
+
+    # Sincronização da sala ao vivo
+    sync_res = client.get("/api/v1/webinars/public/reuniao-fechamento-liveflow/sync")
+    assert sync_res.status_code == 200
+    sync_data = sync_res.json()
+    assert sync_data["transmission_type"] == "live_meeting"
+    assert sync_data["is_live"] is True
+
+    # Inscrição de lead
+    reg_res = client.post("/api/v1/webinars/public/reuniao-fechamento-liveflow/register", json={
+        "name": "Carlos Alencar",
+        "phone": "+55 85 98888-7777",
+        "email": "carlos@exemplo.com",
+    })
+    assert reg_res.status_code == 201
+
+
+def test_live_meeting_websocket_signaling():
+    """Valida a sinalização WebSocket WebRTC para múltiplos participantes na mesma sala."""
+    slug = "sala-webrtc-teste"
+
+    with client.websocket_connect(f"/api/v1/webinars/public/{slug}/ws?peer_id=peer-a&user_name=Aryaraj") as ws_a:
+        # Peer A conecta e recebe a lista de peers vazia
+        data_a = ws_a.receive_json()
+        assert data_a["type"] == "room_peers"
+        assert len(data_a["peers"]) == 0
+
+        # Peer B conecta na mesma sala
+        with client.websocket_connect(f"/api/v1/webinars/public/{slug}/ws?peer_id=peer-b&user_name=Hokage") as ws_b:
+            # Peer B recebe a lista contendo Peer A
+            data_b = ws_b.receive_json()
+            assert data_b["type"] == "room_peers"
+            assert len(data_b["peers"]) == 1
+            assert data_b["peers"][0]["peer_id"] == "peer-a"
+            assert data_b["peers"][0]["user_name"] == "Aryaraj"
+
+            # Peer A recebe notificação que Peer B entrou
+            joined_b = ws_a.receive_json()
+            assert joined_b["type"] == "peer_joined"
+            assert joined_b["peer_id"] == "peer-b"
+            assert joined_b["user_name"] == "Hokage"
+
+            # Peer B envia uma oferta SDP para Peer A
+            ws_b.send_json({
+                "type": "offer",
+                "to_peer": "peer-a",
+                "sdp": {"type": "offer", "sdp": "v=0..."},
+            })
+
+            # Peer A recebe a oferta roteada
+            offer_received = ws_a.receive_json()
+            assert offer_received["type"] == "offer"
+            assert offer_received["from_peer"] == "peer-b"
+            assert offer_received["sdp"]["sdp"] == "v=0..."
+
+        # Quando Peer B desconecta, Peer A recebe peer_left
+        left_b = ws_a.receive_json()
+        assert left_b["type"] == "peer_left"
+        assert left_b["peer_id"] == "peer-b"
+
+
+

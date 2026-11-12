@@ -55,7 +55,7 @@ export default function Login({ onLoginSuccess }) {
                 <path d="M8 5v14l11-7z" />
               </svg>
             </div>
-            <h2>Projeto Base</h2>
+            <h2>LiveFlow</h2>
             <p>Informe suas credenciais para acessar o painel</p>
           </div>
 
@@ -130,15 +130,16 @@ export default function Login({ onLoginSuccess }) {
         <div className="image-overlay-card">
           <img
             src={loginBanner}
-            alt="Projeto Base Dashboard"
+            alt="Transmissões ao vivo e webinars automatizados no LiveFlow"
             className="login-feature-img"
             loading="eager"
             fetchPriority="high"
             decoding="async"
+            data-testid="login-banner-img"
           />
           <div className="image-caption">
-            <h3>Gerenciamento Centralizado</h3>
-            <p>Acesse suas ferramentas e gerencie sua equipe com segurança e alto desempenho.</p>
+            <h3>Webinars & Transmissões Ao Vivo</h3>
+            <p>Automatize suas lives, engaje sua audiência no chat interativo e escale suas conversões com o LiveFlow.</p>
           </div>
         </div>
       </div>

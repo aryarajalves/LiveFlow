@@ -37,7 +37,7 @@ describe('App Component', () => {
       </ToastProvider>
     );
     expect(screen.getByRole('complementary', { name: /menu lateral/i })).toBeInTheDocument();
-    expect(screen.getByText('Gestão de Usuários')).toBeInTheDocument();
+    expect(screen.getByText('Gestão de Usuário')).toBeInTheDocument();
   });
 
   it('restores last active tab from localStorage upon page reload', () => {
@@ -60,7 +60,7 @@ describe('App Component', () => {
     );
 
     expect(screen.getByTestId('automated-backup-page')).toBeInTheDocument();
-    expect(screen.queryByText('Gestão de Usuários')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('open-create-user-modal-btn')).not.toBeInTheDocument();
   });
 
   it('renders infrastructure management view when active_tab is infrastructure', () => {
@@ -107,7 +107,7 @@ describe('App Component', () => {
     expect(screen.getByText('Olá, Usuário Comum!')).toBeInTheDocument();
     expect(screen.getAllByText('user@test.com').length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText(/acesso exclusivo/i)).not.toBeInTheDocument();
-    expect(screen.queryByText('Gestão de Usuários')).not.toBeInTheDocument();
+    expect(screen.queryByText('Gestão de Usuário')).not.toBeInTheDocument();
     expect(screen.queryByTestId('automated-backup-page')).not.toBeInTheDocument();
   });
 

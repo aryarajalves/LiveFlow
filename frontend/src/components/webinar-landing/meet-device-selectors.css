@@ -1,0 +1,115 @@
+/* ==========================================================================
+   Meet Device Selectors - Badges e Menus de Áudio/Vídeo
+   ========================================================================== */
+
+.meet-device-pills-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+
+.meet-pill-dropdown-wrap {
+  position: relative;
+}
+
+.meet-pill-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  background-color: #ffffff;
+  border: 1px solid #dadce0;
+  border-radius: 20px;
+  color: #3c4043;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
+.meet-pill-badge.is-open {
+  border-color: #1a73e8;
+  background-color: #f8fafd;
+}
+
+.meet-pill-text {
+  max-width: 130px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.meet-device-menu {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  background-color: #ffffff;
+  border: 1px solid #dadce0;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
+  padding: 6px 0;
+  min-width: 220px;
+  max-width: 280px;
+  z-index: 100;
+}
+
+.meet-device-menu-title {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: #5f6368;
+  padding: 6px 14px 4px 14px;
+  letter-spacing: 0.3px;
+}
+
+.meet-device-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 8px 14px;
+  background: none;
+  border: none;
+  text-align: left;
+  font-size: 13px;
+  color: #3c4043;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.meet-device-option:hover {
+  background-color: #f1f3f4;
+}
+
+.meet-device-option.is-selected {
+  color: #1a73e8;
+  font-weight: 500;
+  background-color: rgba(26, 115, 232, 0.08);
+}
+
+.meet-device-option.is-empty {
+  color: #80868b;
+  cursor: default;
+}
+
+.device-opt-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+}
+
+.device-check-icon {
+  color: #1a73e8;
+  flex-shrink: 0;
+  margin-left: 8px;
+}
+
+.meet-pill-badge:hover {
+  background-color: #f8fafd;
+  border-color: #bdc1c6;
+}

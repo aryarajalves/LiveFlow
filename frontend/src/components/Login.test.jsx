@@ -10,7 +10,7 @@ describe('Login Component', () => {
         <Login />
       </ToastProvider>
     );
-    expect(screen.getByText('Projeto Base')).toBeInTheDocument();
+    expect(screen.getByText('LiveFlow')).toBeInTheDocument();
     expect(screen.getByTestId('login-email-input')).toBeInTheDocument();
     expect(screen.getByTestId('login-password-input')).toBeInTheDocument();
     expect(screen.getByTestId('login-submit-btn')).toBeInTheDocument();
@@ -49,5 +49,19 @@ describe('Login Component', () => {
 
     expect(emailInput.value).toBe('usuario@exemplo.com');
     expect(passwordInput.value).toBe('Senha@123456');
+  });
+
+  it('renders the thematic LiveFlow webinar banner and descriptive caption', () => {
+    render(
+      <ToastProvider>
+        <Login />
+      </ToastProvider>
+    );
+
+    const bannerImg = screen.getByTestId('login-banner-img');
+    expect(bannerImg).toBeInTheDocument();
+    expect(bannerImg).toHaveAttribute('alt', 'Transmissões ao vivo e webinars automatizados no LiveFlow');
+    expect(screen.getByText('Webinars & Transmissões Ao Vivo')).toBeInTheDocument();
+    expect(screen.getByText(/Automatize suas lives, engaje sua audiência no chat interativo e escale suas conversões com o LiveFlow/i)).toBeInTheDocument();
   });
 });

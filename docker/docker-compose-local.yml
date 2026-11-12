@@ -1,18 +1,18 @@
-name: projeto-base
+name: hotwebina
 
 services:
   db:
     image: postgres:16-alpine
-    container_name: projeto_base_db
+    container_name: hotwebina-banco
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgrespassword
-      POSTGRES_DB: projetobase
+      POSTGRES_DB: hotwebina
     ports:
-      - "5436:5432"
+      - "6432:5432"
     volumes:
-      - projeto_base_pg_data:/var/lib/postgresql/data
+      - hotwebina_pg_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
@@ -23,7 +23,7 @@ services:
     build:
       context: ../backend
       dockerfile: Dockerfile
-    container_name: projeto_base_backend
+    container_name: hotwebina-backend
     restart: unless-stopped
     depends_on:
       db:
@@ -31,7 +31,7 @@ services:
     env_file:
       - ../backend/.env
     ports:
-      - "8030:8000"
+      - "9080:8000"
     volumes:
       - ../backend:/app
       - /var/run/docker.sock:/var/run/docker.sock:ro
@@ -40,12 +40,14 @@ services:
     build:
       context: ../frontend
       dockerfile: Dockerfile
-    container_name: projeto_base_frontend
+    container_name: hotwebina-frontend
     restart: unless-stopped
     depends_on:
       - backend
     ports:
-      - "3000:80"
+      - "7080:80"
+    volumes:
+      - ../frontend/dist:/usr/share/nginx/html
 
 volumes:
-  projeto_base_pg_data:
+  hotwebina_pg_data:

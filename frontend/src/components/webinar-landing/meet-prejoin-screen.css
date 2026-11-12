@@ -1,0 +1,417 @@
+/* ==========================================================================
+   Meet Pre-Join Screen - Estilo idêntico ao Google Meet (Clean & White)
+   ========================================================================== */
+
+.meet-screen-container {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  width: 100%;
+  background-color: #ffffff;
+  color: #202124;
+  font-family: 'Google Sans', Roboto, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+  box-sizing: border-box;
+}
+
+/* Topbar */
+.meet-screen-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 28px;
+  height: 64px;
+  box-sizing: border-box;
+}
+
+.meet-brand-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  cursor: default;
+}
+
+.meet-brand-logo-img {
+  max-height: 36px;
+  max-width: 120px;
+  object-fit: contain;
+}
+
+.meet-brand-text {
+  font-size: 22px;
+  color: #3c4043;
+  font-weight: 500;
+  letter-spacing: -0.2px;
+}
+
+.meet-topbar-actions {
+  display: none;
+}
+
+/* Corpo Principal (Centralizado em 2 Colunas) */
+.meet-screen-main {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 32px;
+  box-sizing: border-box;
+}
+
+.meet-screen-grid {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 60px;
+  max-width: 1140px;
+  width: 100%;
+}
+
+/* Coluna da Esquerda: Vídeo & Dispositivos */
+.meet-video-column {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  max-width: 640px;
+}
+
+.meet-video-card {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background-color: #202124;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.meet-card-options-btn {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  background: transparent;
+  border: none;
+  color: #ffffff;
+  padding: 6px;
+  border-radius: 50%;
+  cursor: pointer;
+  z-index: 10;
+  opacity: 0.85;
+  transition: opacity 0.2s, background 0.2s;
+}
+
+.meet-card-options-btn:hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* Prompt Central: Pedir Permissão */
+.meet-permission-prompt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 24px;
+  z-index: 5;
+}
+
+.meet-permission-title {
+  color: #ffffff;
+  font-size: 18px;
+  font-weight: 500;
+  margin-bottom: 18px;
+  letter-spacing: 0.1px;
+}
+
+.meet-permission-btn {
+  background-color: #1a73e8;
+  color: #ffffff;
+  border: none;
+  border-radius: 4px;
+  padding: 10px 24px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transition: background-color 0.2s, box-shadow 0.2s;
+}
+
+.meet-permission-btn:hover {
+  background-color: #1557b0;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+/* Elemento de Vídeo Real da Webcam */
+.meet-webcam-feed {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+
+/* Estado de Câmera Desligada */
+.meet-avatar-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100px;
+  height: 100px;
+  border-radius: 50%;
+  background-color: #1a73e8;
+  color: #ffffff;
+  font-size: 38px;
+  font-weight: 500;
+  user-select: none;
+}
+
+/* Barra de Controles Redondos Flutuante */
+.meet-floating-controls {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  z-index: 10;
+}
+
+.meet-ctrl-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: none;
+  cursor: pointer;
+  transition: background-color 0.2s, transform 0.1s;
+}
+
+.meet-ctrl-btn.active {
+  background-color: #ffffff;
+  color: #3c4043;
+}
+
+.meet-ctrl-btn.active:hover {
+  background-color: #f1f3f4;
+}
+
+.meet-ctrl-btn.muted {
+  background-color: #ea4335;
+  color: #ffffff;
+}
+
+.meet-ctrl-btn.muted:hover {
+  background-color: #d93025;
+}
+
+.meet-ctrl-btn.subtle {
+  background-color: rgba(60, 64, 67, 0.6);
+  color: #ffffff;
+}
+
+.meet-ctrl-btn.subtle:hover {
+  background-color: rgba(60, 64, 67, 0.85);
+}
+
+.meet-ctrl-btn.noise-active {
+  background-color: #1a73e8;
+  color: #ffffff;
+  box-shadow: 0 0 10px rgba(26, 115, 232, 0.55);
+}
+
+.meet-ctrl-btn.noise-active:hover {
+  background-color: #1557b0;
+}
+
+/* Importação modular dos seletores de áudio/vídeo */
+@import './meet-device-selectors.css';
+
+/* Coluna da Direita: Entrada de Nome, WhatsApp, E-mail & Participar */
+.meet-join-column {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  max-width: 360px;
+  text-align: center;
+}
+
+.meet-join-title {
+  font-size: 26px;
+  font-weight: 400;
+  color: #202124;
+  margin: 0 0 20px 0;
+  letter-spacing: -0.2px;
+}
+
+.meet-join-form {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+
+.meet-input-wrapper {
+  position: relative;
+  width: 100%;
+  margin-bottom: 14px;
+  text-align: left;
+}
+
+.meet-field-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: #3c4043;
+  margin-bottom: 5px;
+}
+
+.meet-input-box {
+  position: relative;
+  width: 100%;
+}
+
+.meet-name-input,
+.meet-phone-input,
+.meet-email-input {
+  width: 100%;
+  height: 46px;
+  padding: 0 14px;
+  font-size: 14px;
+  color: #202124;
+  background-color: #ffffff;
+  border: 1px solid #dadce0;
+  border-radius: 4px;
+  box-sizing: border-box;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.meet-name-input:focus,
+.meet-phone-input:focus,
+.meet-email-input:focus {
+  border-color: #1a73e8;
+  border-width: 2px;
+  padding: 0 13px;
+}
+
+.meet-phone-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.meet-ddi-select {
+  height: 46px;
+  padding: 0 8px;
+  font-size: 13px;
+  color: #202124;
+  background-color: #f8f9fa;
+  border: 1px solid #dadce0;
+  border-radius: 4px;
+  outline: none;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: border-color 0.2s;
+  flex-shrink: 0;
+}
+
+.meet-ddi-select:focus {
+  border-color: #1a73e8;
+}
+
+.meet-phone-group .meet-phone-input {
+  flex: 1;
+}
+
+.meet-char-counter {
+  display: block;
+  text-align: right;
+  font-size: 11px;
+  color: #5f6368;
+  margin-top: 4px;
+}
+
+.meet-submit-btn {
+  width: 100%;
+  height: 48px;
+  border-radius: 24px;
+  border: none;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.2px;
+  transition: background-color 0.2s, box-shadow 0.2s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.meet-submit-btn.disabled {
+  background-color: #e8eaed;
+  color: #80868b;
+  cursor: not-allowed;
+}
+
+.meet-submit-btn.enabled {
+  background-color: #1a73e8;
+  color: #ffffff;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.meet-submit-btn.enabled:hover {
+  background-color: #1557b0;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+.meet-secondary-options-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: 1px solid #dadce0;
+  border-radius: 20px;
+  padding: 8px 18px;
+  color: #1a73e8;
+  font-size: 13px;
+  font-weight: 500;
+  margin-top: 14px;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.meet-secondary-options-btn:hover {
+  background-color: #f8fafd;
+}
+
+/* Rodapé Limpo */
+.meet-screen-footer {
+  padding: 20px 24px;
+  text-align: center;
+  font-size: 12px;
+  color: #5f6368;
+  line-height: 1.5;
+}
+
+.meet-screen-footer a {
+  color: #1a73e8;
+  text-decoration: underline;
+}
+
+/* Responsividade Mobile */
+@media (max-width: 900px) {
+  .meet-screen-grid {
+    flex-direction: column;
+    gap: 36px;
+  }
+  .meet-join-column {
+    max-width: 100%;
+  }
+}

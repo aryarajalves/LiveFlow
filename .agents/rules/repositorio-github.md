@@ -6,7 +6,7 @@ trigger: always_on
 
 O repositório oficial do projeto é:
 
-**URL:** https://github.com/aryarajalves/projeto-base.git
+**URL:** https://github.com/aryarajalves/LiveFlow.git
 
 **Protocolo Obrigatório:**
 1. Todo `git push` deve ser direcionado para este repositório.
@@ -15,8 +15,8 @@ O repositório oficial do projeto é:
 4. O branch principal é o `main` — nunca fazer force push no `main`.
 5. Toda mensagem de commit (título e corpo) deve obrigatoriamente estar em **português do Brasil**.
 6. É OBRIGATÓRIO manter o arquivo `README.md` atualizado com a versão corrente antes de realizar qualquer commit ou push.
-7. É OBRIGATÓRIO executar a auditoria unificada de segurança de dependências (`python scripts/audit_security.py`, cobrindo Backend com `pip-audit` e Frontend com `npm audit`) antes de qualquer commit ou push no repositório.
-8. **Bloqueio Obrigatório por Falhas de Segurança:** Se a auditoria detectar qualquer vulnerabilidade, o push é **TERMINANTEMENTE BLOQUEADO**. O agente deve reportar detalhadamente o problema ao usuário antes de aplicar correções.
+7. É OBRIGATÓRIO executar e aprovar 100% da esteira dos 10 Pilares Pré-Push antes de qualquer commit ou push no repositório.
+8. **Bloqueio Obrigatório:** Se qualquer um dos 10 pilares detectar pendências, vulnerabilidades ou testes falhos, o push é **TERMINANTEMENTE BLOQUEADO**. O agente deve relatar detalhadamente ao usuário para correção.
 
 ## 🛡️ Auditoria de Segurança de Dependências (Backend + Frontend) Antes do Push
 

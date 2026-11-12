@@ -1,4 +1,5 @@
 import pytest
+from unittest.mock import patch
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -26,10 +27,9 @@ def override_get_db():
     finally:
         db.close()
 
-app.dependency_overrides[get_db] = override_get_db
-
 @pytest.fixture(autouse=True)
 def setup_database():
+    app.dependency_overrides[get_db] = override_get_db
     Base.metadata.create_all(bind=engine)
     # Seed superadmin
     db = TestingSessionLocal()
@@ -45,6 +45,7 @@ def setup_database():
     db.close()
     yield
     Base.metadata.drop_all(bind=engine)
+    app.dependency_overrides.pop(get_db, None)
 
 client = TestClient(app)
 
@@ -55,7 +56,7 @@ def test_health_and_root():
 
     res_root = client.get("/")
     assert res_root.status_code == 200
-    assert "Projeto Base" in res_root.json()["message"]
+    assert settings.PROJECT_NAME in res_root.json()["message"]
 
 def test_login_superadmin_success():
     login_payload = {
@@ -557,10 +558,11 @@ def test_backup_system_full_flow():
     assert b_now.strftime("%Y_%m") in bkp["filename"]
     backup_id = bkp["id"]
 
-    # 3.1 Renomear backup existente
-    rename_res = client.patch(f"/api/v1/backups/{backup_id}/rename", json={"new_name": "backup_renomeado_ok"}, headers=headers)
-    assert rename_res.status_code == 200
-    assert rename_res.json()["filename"] == "backup_renomeado_ok.dump.gz"
+    # 3.1 Renomear backup existente (com mock de S3 para ambientes de teste)
+    with patch("app.api.v1.endpoints.backups.rename_backup_file", return_value="projetobase/backups/backup_renomeado_ok.dump.gz"):
+        rename_res = client.patch(f"/api/v1/backups/{backup_id}/rename", json={"new_name": "backup_renomeado_ok"}, headers=headers)
+        assert rename_res.status_code == 200
+        assert rename_res.json()["filename"] == "backup_renomeado_ok.dump.gz"
 
     # 4. Listar backups
     list_res = client.get("/api/v1/backups/list", headers=headers)
@@ -568,14 +570,17 @@ def test_backup_system_full_flow():
     assert len(list_res.json()) >= 1
 
     # 5. Download do backup
-    down_res = client.get(f"/api/v1/backups/download/{backup_id}", headers=headers)
-    assert down_res.status_code == 200
-    assert len(down_res.content) > 0
+    with patch("app.api.v1.endpoints.backups.download_backup_file", return_value=b"fake_dump_data"):
+        down_res = client.get(f"/api/v1/backups/download/{backup_id}", headers=headers)
+        assert down_res.status_code == 200
+        assert len(down_res.content) > 0
 
     # 6. Restauração do backup
-    restore_res = client.post(f"/api/v1/backups/restore/{backup_id}", headers=headers)
-    assert restore_res.status_code == 200
-    assert "restaurado com sucesso" in restore_res.json()["message"]
+    with patch("app.api.v1.endpoints.backups.download_backup_file", return_value=b"fake_dump_data"), \
+         patch("app.api.v1.endpoints.backups.restore_db_dump"):
+        restore_res = client.post(f"/api/v1/backups/restore/{backup_id}", headers=headers)
+        assert restore_res.status_code == 200
+        assert "restaurado com sucesso" in restore_res.json()["message"]
 
     # 7. Importar backup externo
     import io
@@ -641,6 +646,51 @@ def test_docker_logs_endpoints():
     # 3. Acesso bloqueado sem token
     unauth_res = client.get("/api/v1/logs/backend")
     assert unauth_res.status_code == 401
+
+def test_single_session_per_account_concurrency():
+    """
+    Garante a regra de negócio de 1 usuário ativo por conta simultaneamente.
+    Ao realizar um novo login, as credenciais da sessão anterior são invalidadas imediatamente (401).
+    """
+    # 1. Primeiro login na conta do superadmin
+    login_res1 = client.post("/api/v1/auth/login", json={
+        "email": settings.SUPERADMIN_EMAIL,
+        "password": settings.SUPERADMIN_PASSWORD
+    })
+    assert login_res1.status_code == 200
+    token1 = login_res1.json()["access_token"]
+    headers1 = {"Authorization": f"Bearer {token1}"}
+
+    # 2. Primeira sessão consegue acessar normalmente
+    me_res1 = client.get("/api/v1/auth/me", headers=headers1)
+    assert me_res1.status_code == 200
+    assert me_res1.json()["email"] == settings.SUPERADMIN_EMAIL
+
+    # 3. Segundo login na mesma conta (outro dispositivo ou navegador)
+    login_res2 = client.post("/api/v1/auth/login", json={
+        "email": settings.SUPERADMIN_EMAIL,
+        "password": settings.SUPERADMIN_PASSWORD
+    })
+    assert login_res2.status_code == 200
+    token2 = login_res2.json()["access_token"]
+    headers2 = {"Authorization": f"Bearer {token2}"}
+    assert token1 != token2
+
+    # 4. A segunda sessão (nova) agora tem acesso legítimo
+    me_res2 = client.get("/api/v1/auth/me", headers=headers2)
+    assert me_res2.status_code == 200
+    assert me_res2.json()["email"] == settings.SUPERADMIN_EMAIL
+
+    # 5. A primeira sessão antiga agora é bloqueada com 401 e mensagem de desconexão
+    me_res_old = client.get("/api/v1/auth/me", headers=headers1)
+    assert me_res_old.status_code == 401
+    assert "Sua conta foi conectada em outro dispositivo" in me_res_old.json()["detail"]
+
+    # 6. Rotas administrativas também bloqueiam a sessão antiga
+    webinars_res_old = client.get("/api/v1/webinars", headers=headers1)
+    assert webinars_res_old.status_code == 401
+    assert "Sua conta foi conectada em outro dispositivo" in webinars_res_old.json()["detail"]
+
 
 
 

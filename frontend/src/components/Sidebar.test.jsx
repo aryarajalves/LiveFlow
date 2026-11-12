@@ -3,29 +3,31 @@ import { describe, it, expect, vi } from 'vitest';
 import Sidebar from './Sidebar';
 
 describe('Sidebar Component', () => {
-  it('renders "Projeto Base" title and logo', () => {
+  it('renders "LiveFlow" title and logo', () => {
     render(<Sidebar />);
-    expect(screen.getByText('Projeto Base')).toBeInTheDocument();
+    expect(screen.getByText('LiveFlow')).toBeInTheDocument();
     expect(screen.getByTestId('logo-icon')).toBeInTheDocument();
   });
 
-  it('renders "Backup Automático", "Gerenciamento de logs" and "Gestão de Usuário" buttons only for superadmin', () => {
-    // Superadmin vê os botões
+  it('renders categories and buttons only for superadmin', () => {
+    // Superadmin vê as categorias e os botões
     const superAdminUser = { name: 'Super Admin', email: 'admin@test.com', role: 'superadmin' };
     const { unmount } = render(<Sidebar user={superAdminUser} />);
-    expect(screen.queryByText('Meus vídeos')).not.toBeInTheDocument();
-    expect(screen.getByText('Backup Automático')).toBeInTheDocument();
-    expect(screen.getByText('Gerenciamento de logs')).toBeInTheDocument();
-    expect(screen.getByText('Infraestrutura e Recursos')).toBeInTheDocument();
+    expect(screen.getByText('Transmissões')).toBeInTheDocument();
+    expect(screen.getByText('Administração')).toBeInTheDocument();
+    expect(screen.getByText('Gerenciar Webinars')).toBeInTheDocument();
+    expect(screen.queryByText('Sala de Live (Demo)')).not.toBeInTheDocument();
     expect(screen.getByText('Gestão de Usuário')).toBeInTheDocument();
+    expect(screen.getByText('Sistema & Infraestrutura')).toBeInTheDocument();
     unmount();
 
     // Usuário comum NÃO vê os botões
     const regularUser = { name: 'Comum', email: 'comum@test.com', role: 'user' };
     render(<Sidebar user={regularUser} />);
-    expect(screen.queryByText('Backup Automático')).not.toBeInTheDocument();
-    expect(screen.queryByText('Gerenciamento de logs')).not.toBeInTheDocument();
-    expect(screen.queryByText('Infraestrutura e Recursos')).not.toBeInTheDocument();
+    expect(screen.queryByText('Transmissões')).not.toBeInTheDocument();
+    expect(screen.queryByText('Administração')).not.toBeInTheDocument();
+    expect(screen.queryByText('Gerenciar Webinars')).not.toBeInTheDocument();
+    expect(screen.queryByText('Sistema & Infraestrutura')).not.toBeInTheDocument();
     expect(screen.queryByText('Gestão de Usuário')).not.toBeInTheDocument();
   });
 
@@ -46,19 +48,22 @@ describe('Sidebar Component', () => {
   it('allows clicking buttons and changing active state for superadmin', () => {
     const onSelectTabMock = vi.fn();
     const superAdminUser = { name: 'Super Admin', email: 'admin@test.com', role: 'superadmin' };
-    render(<Sidebar user={superAdminUser} activeTab="users" onSelectTab={onSelectTabMock} />);
+    render(<Sidebar user={superAdminUser} activeTab="webinars" onSelectTab={onSelectTabMock} />);
 
-    const backupBtn = screen.getByTestId('nav-item-backup');
-    fireEvent.click(backupBtn);
-    expect(onSelectTabMock).toHaveBeenCalledWith('backup');
+    const systemBtn = screen.getByTestId('nav-item-system');
+    fireEvent.click(systemBtn);
+    expect(onSelectTabMock).toHaveBeenCalledWith('system');
   });
 
-  it('sets active class properly on "Infraestrutura e Recursos" tab', () => {
+  it('sets active class properly on "Sistema & Infraestrutura" tab when activeTab is system or infrastructure', () => {
     const superAdminUser = { name: 'Super Admin', email: 'admin@test.com', role: 'superadmin' };
-    render(<Sidebar user={superAdminUser} activeTab="infrastructure" />);
+    const { rerender } = render(<Sidebar user={superAdminUser} activeTab="infrastructure" />);
 
-    const infraBtn = screen.getByTestId('nav-item-infrastructure');
-    expect(infraBtn).toHaveClass('active');
-    expect(infraBtn).toHaveTextContent('Infraestrutura e Recursos');
+    const systemBtn = screen.getByTestId('nav-item-system');
+    expect(systemBtn).toHaveClass('active');
+    expect(systemBtn).toHaveTextContent('Sistema & Infraestrutura');
+
+    rerender(<Sidebar user={superAdminUser} activeTab="system" />);
+    expect(systemBtn).toHaveClass('active');
   });
 });

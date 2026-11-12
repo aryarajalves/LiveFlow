@@ -1,12 +1,17 @@
-# Projeto Base
+# LiveFlow
 
-Template base e robusto para sistemas modernos com **FastAPI (Backend)**, **React + Vite (Frontend)**, banco de dados **PostgreSQL**, integração de **Backups em Nuvem (Backblaze B2 / S3)** e **Gerenciamento de Logs de Contêineres** orquestrados via **Docker**.
+Plataforma de webinars perpétuos e lives simuladas (Evergreen & Just-in-Time), reuniões ao vivo WebRTC, **FastAPI (Backend)**, **React + Vite (Frontend)**, banco de dados **PostgreSQL**, integração de **Backups em Nuvem (Backblaze B2 / S3)** e **Gerenciamento de Logs de Contêineres** orquestrados via **Docker**.
+
+- **Repositório Oficial:** `https://github.com/aryarajalves/LiveFlow.git`
+- **Versão Corrente:** `0.0.2`
 
 ---
 
 ## ✨ Principais Funcionalidades
 
-- 🔐 **Autenticação Segura JWT**: Sistema de login completo com perfis (Superadmin, Admin e Usuário), validação e expiração automática de token com logout instantâneo.
+- 🔴 **Lives Simuladas & Evergreen (LiveFlow)**: Reprodução de lives gravadas com sincronização temporal via servidor, chat dinâmico simulado, contador de audiência e ofertas temporizadas.
+- 📹 **Reuniões ao Vivo Integradas (LiveFlow Meet)**: Videoconferência ao vivo ponto-a-ponto/malha com WebRTC, suporte a múltiplos participantes, moderação de administradores, levantamento de mãos com fila de espera, controle centralizado de microfones, supressor de ruído inteligente por inteligência acústica e encerramento seguro com fechamento de aba do navegador.
+- 🔐 **Sessão Única por Conta de Usuário**: Restrição estrita a 1 usuário logado por conta simultaneamente. Ao efetuar login em novo dispositivo, a sessão anterior é invalidada em tempo real com notificação de segurança e logout imediato.
 - 👥 **Gestão de Usuários e Convites**:
   - **Criação Manual Direta de Contas:** Criação direta de contas pelo Super Admin sem necessidade de link de convite, com checklist visual em tempo real de requisitos de senha forte e proteção contra preenchimento automático indevido do navegador;
   - **Convites Expiráveis:** Criação de convites com link expirável, redefinição de senha e gestão de permissões;
@@ -18,7 +23,7 @@ Template base e robusto para sistemas modernos com **FastAPI (Backend)**, **Reac
   - Agendador automático periódico (APScheduler) com política de retenção FIFO configurável;
   - Restauração de banco de dados e download seguro.
 - 🖥️ **Gerenciamento Avançado de Logs**:
-  - Visualização em tempo real dos logs dos contêineres Docker da aplicação (`backend` e `frontend`) via socket Unix nativo;
+  - Visualização em tempo real dos logs dos contêineres Docker da aplicação (`hotwebina-backend` e `hotwebina-frontend`) via socket Unix nativo;
   - Timestamps padronizados automaticamente no **Horário de Brasília (America/Sao_Paulo - UTC-3)** para todos os contêineres;
   - **Filtro por Data e Horário:** Seleção de dias específicos e janelas horárias com resgate histórico via `since` e `until` da Docker API;
   - **Classificação Visual e Separação por Tipo:** Filtros rápidos com contadores e badges coloridos (`Todos`, `Info`, `Avisos`, `Erros`, `HTTP 2xx/3xx/4xx/5xx`);
@@ -33,14 +38,14 @@ Template base e robusto para sistemas modernos com **FastAPI (Backend)**, **Reac
 ## 📁 Estrutura de Pastas
 
 ```text
-Projeto Base/
+HotWebinar/
 ├── backend/                  # API em Python com FastAPI
 │   ├── app/
-│   │   ├── api/v1/endpoints/ # Rotas (users, backups, logs)
+│   │   ├── api/v1/endpoints/ # Rotas (users, backups, logs, webinars)
 │   │   ├── core/             # Configurações, segurança, database e logger
 │   │   ├── models/           # Modelos SQLAlchemy
 │   │   ├── schemas/          # Schemas Pydantic
-│   │   ├── services/         # Regras de negócio (storage, backups, logs)
+│   │   ├── services/         # Regras de negócio (storage, backups, logs, sync)
 │   │   └── main.py           # Entrypoint da aplicação
 │   ├── tests/                # Testes unitários com pytest
 │   ├── Dockerfile
@@ -76,10 +81,10 @@ Para subir todo o ecossistema (PostgreSQL, Backend FastAPI e Frontend Nginx):
 docker compose -f docker/docker-compose-local.yml up -d --build
 ```
 
-- **Frontend**: `http://localhost:3000`
-- **Backend API**: `http://localhost:8030`
-- **Documentação Swagger**: `http://localhost:8030/docs`
-- **PostgreSQL**: `localhost:5436`
+- **Frontend**: `http://localhost:7080`
+- **Backend API**: `http://localhost:9080`
+- **Documentação Swagger**: `http://localhost:9080/docs`
+- **PostgreSQL**: `localhost:6432`
 
 ---
 

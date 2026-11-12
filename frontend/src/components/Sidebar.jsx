@@ -1,16 +1,30 @@
 import React from 'react';
-import { Database, Users, LogOut, Terminal, Server } from 'lucide-react';
+import { Users, LogOut, Video, Sliders } from 'lucide-react';
 
-export default function Sidebar({ activeTab = 'users', onSelectTab, user, onLogout }) {
+export default function Sidebar({ activeTab = 'webinars', onSelectTab, user, onLogout }) {
   const isSuperAdmin = user?.role === 'superadmin';
 
-  // Regra: A tela de gestão de usuário, backup e logs só vai aparecer para quem é super admin
-  const menuItems = isSuperAdmin
+  // Categorias de navegação do sistema (exclusivo para superadmin)
+  const menuCategories = isSuperAdmin
     ? [
-        { id: 'backup', label: 'Backup Automático', icon: Database },
-        { id: 'logs', label: 'Gerenciamento de logs', icon: Terminal },
-        { id: 'infrastructure', label: 'Infraestrutura e Recursos', icon: Server },
-        { id: 'users', label: 'Gestão de Usuário', icon: Users },
+        {
+          title: 'Transmissões',
+          items: [
+            { id: 'webinars', label: 'Gerenciar Webinars', icon: Video },
+          ],
+        },
+        {
+          title: 'Administração',
+          items: [
+            { id: 'users', label: 'Gestão de Usuário', icon: Users },
+            {
+              id: 'system',
+              label: 'Sistema & Infraestrutura',
+              icon: Sliders,
+              matches: ['system', 'infrastructure', 'backup', 'logs'],
+            },
+          ],
+        },
       ]
     : [];
 
@@ -34,27 +48,34 @@ export default function Sidebar({ activeTab = 'users', onSelectTab, user, onLogo
               <path d="M8 5v14l11-7z" />
             </svg>
           </div>
-          <span className="logo-text">Projeto Base</span>
+          <span className="logo-text">LiveFlow</span>
         </div>
 
-        {/* Navigation Buttons (Removido 'Meus vídeos') */}
+        {/* Navigation Categories */}
         <nav className="nav-menu">
-          {menuItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className={`nav-button ${isActive ? 'active' : ''}`}
-                onClick={() => handleSelect(item.id)}
-                data-testid={`nav-item-${item.id}`}
-              >
-                <Icon className="nav-icon" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
+          {menuCategories.map((category) => (
+            <div key={category.title} className="nav-category-group">
+              <span className="nav-category-title">{category.title}</span>
+              {category.items.map((item) => {
+                const Icon = item.icon;
+                const isActive = item.matches
+                  ? item.matches.includes(activeTab)
+                  : activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`nav-button ${isActive ? 'active' : ''}`}
+                    onClick={() => handleSelect(item.id)}
+                    data-testid={`nav-item-${item.id}`}
+                  >
+                    <Icon className="nav-icon" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
       </div>
 

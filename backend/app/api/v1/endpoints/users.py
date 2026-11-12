@@ -1,4 +1,5 @@
 import secrets
+import uuid
 from datetime import datetime, timedelta, timezone
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status, Header
@@ -57,6 +58,12 @@ def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Usuário inativo ou não encontrado",
         )
+    session_id = payload.get("session_id")
+    if user.active_session_id and session_id != user.active_session_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Sua conta foi conectada em outro dispositivo. Você foi desconectado por segurança.",
+        )
     return user
 
 def require_admin_or_superadmin(current_user: User = Depends(get_current_user)) -> User:
@@ -88,7 +95,14 @@ def login(login_data: UserLogin, db: Session = Depends(get_db)):
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Usuário inativo",
         )
-    access_token = create_access_token(data={"sub": str(user.id), "role": user.role})
+    session_id = str(uuid.uuid4())
+    user.active_session_id = session_id
+    db.commit()
+    db.refresh(user)
+
+    access_token = create_access_token(
+        data={"sub": str(user.id), "role": user.role, "session_id": session_id}
+    )
     return Token(
         access_token=access_token,
         token_type="bearer",

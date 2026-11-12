@@ -27,3 +27,55 @@ Registro de migrações e atualizações estruturais do banco de dados (PostgreS
   - `system_peak_metrics`: Registro histórico de maiores picos de hardware e conexões nas últimas 24h.
   - `system_connection_histories`: Histórico horário de conexões ativas e ocupação do pool PostgreSQL.
 - **Script de Migração:** `backend/scripts/migrate_infrastructure_tables.py`
+
+---
+
+### [10/11/2026] - Módulo HotWebinar (Lives Simuladas / Evergreen & Zero Storage)
+- **Tabelas Criadas:**
+  - `webinars`: Armazena as transmissões cadastradas pelo produtor (`id`, `user_id`, `title`, `slug`, `schedule_type`, `video_url`, `video_s3_key`, `duration_seconds`, `base_viewers`, `status`, `created_at`, `updated_at`). Projetado para zero consumo de HD local, com suporte a presigned URL do Backblaze B2 e CDNs externas.
+  - `webinar_chat_messages`: Roteiro de comentários programados que surgem de forma sincronizada com o vídeo (`id`, `webinar_id`, `offset_seconds`, `author_name`, `message_text`, `is_moderator`, `created_at`).
+  - `webinar_offers`: Oferta/pitch de alta conversão temporizado (`id`, `webinar_id`, `trigger_seconds`, `title`, `description`, `original_price`, `promo_price`, `button_text`, `checkout_url`, `countdown_seconds`, `initial_spots`, `created_at`).
+- **Script de Migração:** `backend/scripts/migrate_webinar_tables.py`
+
+---
+
+### [10/11/2026] - Captura de Leads e Inscrições na Landing Page (HotWebinar)
+- **Tabelas Criadas:**
+  - `webinar_attendees`: Registra os leads inscritos na Landing Page (`id`, `webinar_id`, `name`, `email`, `phone`, `session_type`, `session_time`, `watch_time_seconds`, `clicked_offer`, `utm_source`, `utm_medium`, `utm_campaign`, `created_at`).
+- **Script de Migração:** `backend/scripts/migrate_webinar_attendees.py`
+
+---
+
+### [11/11/2026] - Suporte a Logo Customizada da Transmissão (LiveFlow)
+- **Tabela Afetada:** `webinars`
+- **Nova Coluna:** `logo_url` (TEXT NULL) — URL da logomarca da transmissão enviada pelo produtor (Backblaze B2 ou link externo), exibida no topo da Landing Page de Inscrição e na Sala de Transmissão ao Vivo.
+- **Script de Migração:** `backend/scripts/add_webinar_logo_column.py`
+
+---
+
+### [11/11/2026] - Customização dos Textos da Landing Page de Inscrição
+- **Tabela Afetada:** `webinars`
+- **Nova Coluna:** `landing_page_config` (JSON NULL) — Configurações e textos customizáveis da página de captura/inscrição (headline, descrição, bullets de benefícios, prova social e chamadas).
+- **Script de Migração:** `backend/scripts/add_landing_page_config_column.py`
+
+---
+
+### [11/11/2026] - Suporte a Reuniões ao Vivo via Google Meet (Tipo de Transmissão)
+- **Tabela Afetada:** `webinars`
+- **Novas Colunas:**
+  - `transmission_type` (VARCHAR(50) DEFAULT 'recorded') — Tipo do evento: `'recorded'` (Live gravada/simulada) ou `'google_meet'` (Reunião ao vivo externa via Google Meet).
+  - `meet_url` (TEXT NULL) — URL da sala da reunião do Google Meet (`https://meet.google.com/...`) para onde os inscritos são redirecionados após preencher o formulário da Landing Page.
+- **Script de Migração:** `backend/scripts/add_webinar_transmission_type_column.py`
+
+---
+
+### [12/11/2026] - Sessão Única por Conta de Usuário (Invalidação Concorrente)
+- **Tabela Afetada:** `users`
+- **Nova Coluna:**
+  - `active_session_id` (VARCHAR(100) NULL) — Identificador único (UUID) da sessão ativa do usuário. Ao realizar um novo login, o identificador é atualizado e o token emitido armazena essa `session_id`. Se uma sessão antiga tentar fazer requisições com um token divergente, é retornada a resposta HTTP 401 desconectando o dispositivo anterior imediatamente.
+- **Script de Migração:** `backend/scripts/add_user_active_session_column.py`
+
+
+
+
+
