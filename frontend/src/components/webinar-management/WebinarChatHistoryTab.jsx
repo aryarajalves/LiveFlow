@@ -2,6 +2,13 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { MessageSquare, Lock, Download, Trash2, Calendar, RefreshCw } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import PaginationBar from './PaginationBar';
+import ChatHistoryMessageCard from './ChatHistoryMessageCard';
+import {
+  ClearChatConfirmModal,
+  PromoteToScriptConfirmModal,
+  ModeratorReplyModal,
+  DeleteChatMessageConfirmModal,
+} from './ChatHistoryActionModals';
 
 const formatBrasiliaDateTime = (ts) => {
   if (!ts) return '';
@@ -44,6 +51,11 @@ export default function WebinarChatHistoryTab({ webinarId, webinarSlug, pageSize
   const [dateFilter, setDateFilter] = useState('');
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [promoteTarget, setPromoteTarget] = useState(null);
+  const [replyTarget, setReplyTarget] = useState(null);
+  const [submittingReply, setSubmittingReply] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deletingMsg, setDeletingMsg] = useState(false);
 
   const targetId = webinarId || webinarSlug;
 
@@ -171,6 +183,61 @@ export default function WebinarChatHistoryTab({ webinarId, webinarSlug, pageSize
     );
   }
 
+  const handleSendModeratorReply = async ({ authorName, text, parentUid, videoOffsetSeconds, saveToScript }) => {
+    if (!targetId) return;
+    setSubmittingReply(true);
+    try {
+      const token = localStorage.getItem('auth_token') || localStorage.getItem('token');
+      const res = await fetch(`/api/v1/webinars/${targetId}/moderator-reply`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          author_name: authorName,
+          text,
+          parent_uid: parentUid,
+          video_offset_seconds: videoOffsetSeconds,
+          save_to_script: saveToScript,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || 'Erro ao enviar resposta');
+      if (saveToScript && onPromoteToScript) {
+        onPromoteToScript({ authorName, text, videoOffsetSeconds, isModerator: true });
+      }
+      addToast('Resposta enviada ao vivo para a transmissão!', 'success');
+      setReplyTarget(null);
+      fetchHistory();
+    } catch (err) {
+      addToast(err.message || 'Não foi possível enviar a resposta.', 'error');
+    } finally {
+      setSubmittingReply(false);
+    }
+  };
+
+  const handleConfirmDeleteMessage = async (msg) => {
+    if (!targetId || !msg?.id) return;
+    setDeletingMsg(true);
+    try {
+      const token = localStorage.getItem('auth_token') || localStorage.getItem('token');
+      const res = await fetch(`/api/v1/webinars/${targetId}/meet-chat/${encodeURIComponent(msg.id)}`, {
+        method: 'DELETE',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || 'Falha ao excluir mensagem.');
+      addToast('Mensagem excluída com sucesso.', 'success');
+      setDeleteTarget(null);
+      fetchHistory();
+    } catch (err) {
+      addToast(err.message || 'Não foi possível excluir a mensagem.', 'error');
+    } finally {
+      setDeletingMsg(false);
+    }
+  };
+
   return (
     <div data-testid="pane-chat-history" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       {/* Barra de Ferramentas no mesmo padrão de Inscritos / Leads (#f8fafc, borda #e2e8f0) */}
@@ -208,7 +275,7 @@ export default function WebinarChatHistoryTab({ webinarId, webinarSlug, pageSize
             }}
           >
             <MessageSquare size={14} />
-            <span>Chat Geral ({history.general.length})</span>
+            <span>Chat Geral ({paginatedData && channelTab === 'general' ? paginatedData.total : history.general.length})</span>
           </button>
           {!isRecordedMode && (
             <button
@@ -231,7 +298,7 @@ export default function WebinarChatHistoryTab({ webinarId, webinarSlug, pageSize
             }}
           >
             <Lock size={14} />
-            <span>Chat Admins ({history.admin.length})</span>
+            <span>Chat Admins ({paginatedData && channelTab === 'admin' ? paginatedData.total : history.admin.length})</span>
           </button>
           )}
         </div>
@@ -341,111 +408,21 @@ export default function WebinarChatHistoryTab({ webinarId, webinarSlug, pageSize
           </span>
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', maxHeight: '340px', overflowY: 'auto', paddingRight: '4px' }}>
-          {rootMessages.map((msg) => {
-            const replies = repliesByParent[msg.id] || [];
-            const reactEntries = Object.entries(msg.reactions || {}).filter(([, u]) => Array.isArray(u) && u.length > 0);
-            return (
-              <div
+        <>
+          <div data-testid="chat-history-scroll-list" style={{ display: 'flex', flexDirection: 'column', gap: '10px', maxHeight: '340px', overflowY: 'auto', paddingRight: '4px' }}>
+            {rootMessages.map((msg) => (
+              <ChatHistoryMessageCard
                 key={msg.id}
-                data-testid={`history-msg-${msg.id}`}
-                style={{
-                  padding: '13px 16px',
-                  borderRadius: '10px',
-                  background: '#ffffff',
-                  border: '1px solid #e2e8f0',
-                  boxShadow: '0 1px 3px rgba(15, 23, 42, 0.03)',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '6px', flexWrap: 'wrap' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span
-                      style={{
-                        width: '26px',
-                        height: '26px',
-                        borderRadius: '50%',
-                        background: '#eff6ff',
-                        color: '#2563eb',
-                        fontSize: '12px',
-                        fontWeight: 700,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      {(msg.authorName || 'P').charAt(0).toUpperCase()}
-                    </span>
-                    <strong style={{ color: '#0f172a', fontSize: '13.5px' }}>{msg.authorName}</strong>
-                    {msg.authorPhone && (
-                      <span
-                        style={{
-                          fontSize: '11.5px',
-                          fontWeight: 600,
-                          padding: '2px 8px',
-                          borderRadius: '999px',
-                          background: '#ecfdf5',
-                          color: '#059669',
-                          border: '1px solid #a7f3d0',
-                        }}
-                      >
-                        📱 {msg.authorPhone}
-                      </span>
-                    )}
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 500 }}>{formatBrasiliaDateTime(msg.timestamp)}</span>
-                    {isRecordedMode && onPromoteToScript && (
-                      <button type="button" onClick={() => { onPromoteToScript(msg); addToast('Comentário adicionado ao Roteiro do Chat!', 'success'); }} data-testid={`btn-promote-msg-${msg.id}`} style={{ fontSize: '11.5px', fontWeight: 600, padding: '3px 9px', borderRadius: '6px', border: '1px solid #bfdbfe', background: '#eff6ff', color: '#1d4ed8', cursor: 'pointer' }}>+ Usar no Roteiro</button>
-                    )}
-                  </div>
-                </div>
-                <p style={{ margin: '4px 0 0', color: '#334155', fontSize: '13.5px', lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
-                  {msg.text}
-                </p>
-                {reactEntries.length > 0 && (
-                  <div style={{ display: 'flex', gap: '6px', marginTop: '8px', flexWrap: 'wrap' }}>
-                    {reactEntries.map(([emoji, users]) => (
-                      <span
-                        key={emoji}
-                        style={{
-                          fontSize: '12px',
-                          fontWeight: 600,
-                          padding: '2px 9px',
-                          borderRadius: '999px',
-                          background: '#eff6ff',
-                          border: '1px solid #bfdbfe',
-                          color: '#1d4ed8',
-                        }}
-                      >
-                        {emoji} {users.length}
-                      </span>
-                    ))}
-                  </div>
-                )}
-                {replies.length > 0 && (
-                  <div
-                    style={{
-                      marginTop: '10px',
-                      padding: '8px 12px',
-                      borderRadius: '8px',
-                      background: '#f8fafc',
-                      borderLeft: '3px solid #3b82f6',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '6px',
-                    }}
-                  >
-                    {replies.map((rep) => (
-                      <div key={rep.id} style={{ fontSize: '12.5px', color: '#334155' }}>
-                        <strong style={{ color: '#1d4ed8' }}>{rep.authorName}</strong>{' '}
-                        <span style={{ color: '#64748b', fontSize: '11px' }}>({formatBrasiliaDateTime(rep.timestamp)})</span>: {rep.text}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })}
+                msg={msg}
+                replies={repliesByParent[msg.id] || []}
+                isRecordedMode={isRecordedMode}
+                onReply={setReplyTarget}
+                onPromote={onPromoteToScript ? setPromoteTarget : null}
+                onDelete={setDeleteTarget}
+                formatDateTime={formatBrasiliaDateTime}
+              />
+            ))}
+          </div>
           <PaginationBar
             page={paginatedData ? paginatedData.page : 1}
             totalPages={paginatedData ? paginatedData.totalPages : 1}
@@ -454,47 +431,39 @@ export default function WebinarChatHistoryTab({ webinarId, webinarSlug, pageSize
             onNext={() => setCurrentPage((p) => Math.min(paginatedData ? paginatedData.totalPages : 1, p + 1))}
             testIdPrefix="chat-history"
           />
-        </div>
+        </>
       )}
 
-      {/* Popup de Confirmação de Limpeza (Padrão experiencia-usuario: centralizado, sem fechar ao clicar fora) */}
-      {confirmClearOpen && (
-        <div
-          data-testid="confirm-clear-chat-backdrop"
-          onClick={(e) => e.stopPropagation()}
-          style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.65)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 10000, padding: '20px' }}
-        >
-          <div
-            data-testid="confirm-clear-chat-modal"
-            style={{ maxWidth: '400px', width: '100%', background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '24px', boxShadow: '0 24px 60px rgba(15, 23, 42, 0.28)' }}
-          >
-            <h4 style={{ margin: '0 0 8px', color: '#0f172a', fontSize: '17px', fontWeight: 700 }}>Limpar histórico do chat?</h4>
-            <p style={{ margin: '0 0 20px', color: '#475569', fontSize: '13.5px', lineHeight: 1.5 }}>
-              Essa ação apagará permanentemente todas as mensagens salvas do Chat Geral e do Chat Admins desta reunião.
-            </p>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-              <button
-                type="button"
-                onClick={() => setConfirmClearOpen(false)}
-                disabled={clearing}
-                data-testid="btn-cancel-clear-chat"
-                style={{ padding: '9px 16px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#334155', fontWeight: 600, cursor: 'pointer' }}
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmClear}
-                disabled={clearing}
-                data-testid="btn-confirm-clear-chat"
-                style={{ padding: '9px 16px', borderRadius: '8px', border: 'none', background: '#dc2626', color: '#ffffff', fontWeight: 700, cursor: 'pointer' }}
-              >
-                {clearing ? 'Limpando...' : 'Confirmar Limpeza'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ClearChatConfirmModal
+        isOpen={confirmClearOpen}
+        clearing={clearing}
+        onCancel={() => setConfirmClearOpen(false)}
+        onConfirm={handleConfirmClear}
+      />
+      <PromoteToScriptConfirmModal
+        isOpen={Boolean(promoteTarget)}
+        message={promoteTarget}
+        onCancel={() => setPromoteTarget(null)}
+        onConfirm={(msg) => {
+          if (onPromoteToScript) onPromoteToScript(msg);
+          addToast('Comentário adicionado ao Roteiro do Chat!', 'success');
+          setPromoteTarget(null);
+        }}
+      />
+      <ModeratorReplyModal
+        isOpen={Boolean(replyTarget)}
+        targetMessage={replyTarget}
+        submitting={submittingReply}
+        onCancel={() => setReplyTarget(null)}
+        onSubmit={handleSendModeratorReply}
+      />
+      <DeleteChatMessageConfirmModal
+        isOpen={Boolean(deleteTarget)}
+        message={deleteTarget}
+        deleting={deletingMsg}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDeleteMessage}
+      />
     </div>
   );
 }

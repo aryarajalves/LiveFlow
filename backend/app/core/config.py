@@ -65,6 +65,10 @@ class Settings(BaseSettings):
     LIVEKIT_API_KEY: str = os.getenv("LIVEKIT_API_KEY", "")
     LIVEKIT_API_SECRET: str = os.getenv("LIVEKIT_API_SECRET", "")
 
+    # OpenAI (Opcional - transcrição Whisper e geração de roteiro de chat com IA)
+    OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "")
+    OPENAI_CHAT_MODEL: str = os.getenv("OPENAI_CHAT_MODEL", "gpt-4o-mini")
+
     @property
     def CORS_ORIGINS(self) -> list[str]:
         """Lista de origens do frontend autorizadas no CORS."""

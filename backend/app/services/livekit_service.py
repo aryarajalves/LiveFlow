@@ -1,10 +1,10 @@
 """
 Serviço de integração com LiveKit SFU para reuniões em escala (100+ participantes) no LiveFlow Meet.
-Assina tokens JWT de sala compatíveis com o LiveKit Server usando python-jose.
+Assina tokens JWT de sala compatíveis com o LiveKit Server usando PyJWT.
 """
 import time
 from typing import Dict, Any
-from jose import jwt
+import jwt
 from app.core.config import settings
 from app.core.logger import logger
 

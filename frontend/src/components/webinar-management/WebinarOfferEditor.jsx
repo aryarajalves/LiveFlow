@@ -1,7 +1,8 @@
 import React from 'react';
-import { ShoppingBag, Clock, DollarSign, Link2, Sparkles, Tag } from 'lucide-react';
+import { ShoppingBag, Clock, DollarSign, Link2, Sparkles, Tag, MessageCircle } from 'lucide-react';
 
 export default function WebinarOfferEditor({ offer = {}, onChange }) {
+  const isEnabled = offer?.enabled !== undefined ? Boolean(offer.enabled) : Boolean(offer?.title?.trim());
   const triggerMin = Math.floor((offer.triggerTime || 0) / 60);
   const triggerSec = (offer.triggerTime || 0) % 60;
 
@@ -25,8 +26,47 @@ export default function WebinarOfferEditor({ offer = {}, onChange }) {
         <p className="section-helper-text">
           Configure o momento exato em que o banner de compra e o botão de checkout serão liberados na tela.
         </p>
+        <label
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '8px',
+            marginTop: '10px',
+            padding: '8px 12px',
+            borderRadius: '8px',
+            background: isEnabled ? '#eef2ff' : '#f8fafc',
+            border: `1px solid ${isEnabled ? '#c7d2fe' : '#e2e8f0'}`,
+            cursor: 'pointer',
+            fontSize: '13px',
+            fontWeight: 600,
+            color: isEnabled ? '#4338ca' : '#475569',
+          }}
+        >
+          <input
+            type="checkbox"
+            checked={isEnabled}
+            onChange={(e) => handleFieldChange('enabled', e.target.checked)}
+            data-testid="offer-enabled-checkbox"
+          />
+          <span>Ativar Oferta Especial / Pitch de Vendas nesta transmissão</span>
+        </label>
       </div>
 
+      {!isEnabled ? (
+        <div
+          data-testid="offer-disabled-notice"
+          style={{
+            padding: '16px',
+            borderRadius: '10px',
+            background: '#f8fafc',
+            border: '1px dashed #cbd5e1',
+            color: '#64748b',
+            fontSize: '13px',
+          }}
+        >
+          A oferta está desativada. Nenhum banner de venda aparecerá durante esta transmissão até que você ative esta opção acima.
+        </div>
+      ) : (
       <div className="offer-editor-grid">
         {/* Momento do Pitch */}
         <div className="form-group-card">
@@ -181,7 +221,65 @@ export default function WebinarOfferEditor({ offer = {}, onChange }) {
             data-testid="offer-duration-input"
           />
         </div>
+
+        <div className="form-group-card">
+          <label className="input-label">
+            <Clock size={14} /> Texto do Cronômetro Regressivo
+          </label>
+          <input
+            type="text"
+            placeholder="Ex: Bônus especial expira em"
+            value={offer.countdownLabel ?? 'Bônus especial expira em'}
+            onChange={(e) => handleFieldChange('countdownLabel', e.target.value)}
+            className="text-input"
+            autoComplete="off"
+            data-testid="offer-countdown-label-input"
+          />
+        </div>
+
+        <div className="form-group-card full-width">
+          <label className="checkbox-label">
+            <input
+              type="checkbox"
+              checked={Boolean(offer.hideWhenExpired)}
+              onChange={(e) => handleFieldChange('hideWhenExpired', e.target.checked)}
+              data-testid="offer-hide-expired-checkbox"
+            />
+            <span>Bloquear compra quando o cronômetro zerar (esgotar tempo da condição)</span>
+          </label>
+        </div>
+
+        <div className="form-group-card">
+          <label className="input-label">
+            <MessageCircle size={14} /> WhatsApp do Suporte (Botão Discreto - Opcional)
+          </label>
+          <input
+            type="text"
+            placeholder="Ex: 5511999998888 (com DDI e DDD)"
+            value={offer.supportWhatsappNumber || ''}
+            onChange={(e) => handleFieldChange('supportWhatsappNumber', e.target.value)}
+            className="text-input"
+            autoComplete="off"
+            data-testid="offer-whatsapp-number-input"
+          />
+        </div>
+
+        <div className="form-group-card">
+          <label className="input-label">
+            <MessageCircle size={14} /> Mensagem Padrão do Suporte (WhatsApp)
+          </label>
+          <input
+            type="text"
+            placeholder="Ex: Olá! Estou assistindo à live e tenho uma dúvida sobre a oferta."
+            value={offer.supportWhatsappMessage || ''}
+            onChange={(e) => handleFieldChange('supportWhatsappMessage', e.target.value)}
+            className="text-input"
+            autoComplete="off"
+            data-testid="offer-whatsapp-message-input"
+          />
+        </div>
       </div>
+      )}
     </div>
   );
 }

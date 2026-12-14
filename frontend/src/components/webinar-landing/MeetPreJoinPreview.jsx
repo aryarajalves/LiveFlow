@@ -1,15 +1,18 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useContext } from 'react';
 import { Mic, MicOff, Video, VideoOff, Headphones, VolumeX, User } from 'lucide-react';
+import { ToastContext } from '../../context/ToastContext';
 import './meet-prejoin-preview.css';
 
 export default function MeetPreJoinPreview({
   userName = '',
+  isRecordedLive = false,
   onDeviceStateChange,
 }) {
   const [cameraActive, setCameraActive] = useState(false);
   const [micActive, setMicActive] = useState(false);
   const [headphoneActive, setHeadphoneActive] = useState(true);
   const [cameraError, setCameraError] = useState(false);
+  const { addToast } = useContext(ToastContext) || { addToast: () => {} };
 
   const videoRef = useRef(null);
   const streamRef = useRef(null);
@@ -36,7 +39,7 @@ export default function MeetPreJoinPreview({
       }
     };
 
-    if (cameraActive) {
+    if (cameraActive && !isRecordedLive) {
       if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
         navigator.mediaDevices
           .getUserMedia({ video: true, audio: false })
@@ -79,8 +82,24 @@ export default function MeetPreJoinPreview({
     }
   }, [cameraActive, micActive, headphoneActive, onDeviceStateChange]);
 
-  const toggleMic = () => setMicActive((prev) => !prev);
-  const toggleCamera = () => setCameraActive((prev) => !prev);
+  const toggleMic = () => {
+    if (isRecordedLive) {
+      setMicActive(false);
+      addToast('Nesta transmissão o microfone fica desligado — você acompanha a aula apenas como espectador.', 'info');
+      return;
+    }
+    setMicActive((prev) => !prev);
+  };
+
+  const toggleCamera = () => {
+    if (isRecordedLive) {
+      setCameraActive(false);
+      addToast('Nesta transmissão a câmera fica desligada — fique à vontade para assistir sem aparecer.', 'info');
+      return;
+    }
+    setCameraActive((prev) => !prev);
+  };
+
   const toggleHeadphone = () => setHeadphoneActive((prev) => !prev);
 
   return (
@@ -113,7 +132,8 @@ export default function MeetPreJoinPreview({
             className={`meet-circle-btn ${!micActive ? 'off' : ''}`}
             onClick={toggleMic}
             data-testid="btn-toggle-mic"
-            title={micActive ? 'Desativar microfone' : 'Ativar microfone'}
+            aria-disabled={isRecordedLive}
+            title={isRecordedLive ? 'Microfone desativado nesta transmissão' : (micActive ? 'Desativar microfone' : 'Ativar microfone')}
             aria-label="Controle de Microfone"
           >
             {micActive ? <Mic size={20} /> : <MicOff size={20} />}
@@ -124,7 +144,8 @@ export default function MeetPreJoinPreview({
             className={`meet-circle-btn ${!cameraActive ? 'off' : ''}`}
             onClick={toggleCamera}
             data-testid="btn-toggle-camera"
-            title={cameraActive ? 'Desativar câmera' : 'Ativar câmera'}
+            aria-disabled={isRecordedLive}
+            title={isRecordedLive ? 'Câmera desativada nesta transmissão' : (cameraActive ? 'Desativar câmera' : 'Ativar câmera')}
             aria-label="Controle de Câmera"
           >
             {cameraActive ? <Video size={20} /> : <VideoOff size={20} />}

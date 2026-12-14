@@ -123,7 +123,7 @@ describe('Webinar Room Components (Sala de Live Simulada)', () => {
       expect(screen.queryByText('Aula excelente!')).not.toBeInTheDocument();
     });
 
-    it('deve permitir que o participante real envie mensagens e marque com o badge "Você"', () => {
+    it('deve exibir mensagem enviada na live gravada com o mesmo visual dos demais comentários (sem badge Você ou divisor de data)', () => {
       render(<WebinarChat currentTime={10} scriptedMessages={mockScripted} userName="João Silva" />);
 
       const input = screen.getByTestId('chat-input-field');
@@ -133,7 +133,7 @@ describe('Webinar Room Components (Sala de Live Simulada)', () => {
       fireEvent.click(sendBtn);
 
       expect(screen.getByText('Minha dúvida ao vivo')).toBeInTheDocument();
-      expect(screen.getByText('Você')).toBeInTheDocument();
+      expect(screen.queryByText('Você')).not.toBeInTheDocument();
       expect(input.value).toBe('');
     });
   });
@@ -602,6 +602,178 @@ describe('Webinar Room Components (Sala de Live Simulada)', () => {
         const lines = content.split('\n');
         expect(lines.length).toBeLessThan(500);
       });
+    });
+  });
+
+  describe('Slider de Volume e Oferta Opcional', () => {
+    it('deve ajustar o volume do vídeo pelo slider da barra de controles', () => {
+      window.HTMLMediaElement.prototype.play = vi.fn().mockResolvedValue();
+      window.HTMLMediaElement.prototype.pause = vi.fn();
+
+      render(<WebinarPlayer />);
+      const video = screen.getByTestId('webinar-video');
+      const slider = screen.getByTestId('volume-slider');
+
+      expect(slider).toBeInTheDocument();
+      fireEvent.change(slider, { target: { value: '0.45' } });
+      expect(video.volume).toBeCloseTo(0.45, 2);
+      expect(video.muted).toBe(false);
+
+      fireEvent.change(slider, { target: { value: '0' } });
+      expect(video.volume).toBe(0);
+      expect(video.muted).toBe(true);
+    });
+
+    it('não deve exibir oferta demo quando slug for informado sem oferta configurada', () => {
+      window.HTMLMediaElement.prototype.play = vi.fn().mockResolvedValue();
+      window.HTMLMediaElement.prototype.pause = vi.fn();
+
+      render(
+        <WebinarRoom
+          slug="live-sem-oferta"
+          title="Live Sem Oferta"
+          initialTime={30}
+        />
+      );
+
+      expect(screen.queryByTestId('webinar-offer-card')).not.toBeInTheDocument();
+    });
+
+    it('deve permitir recolher e reabrir a aba de comentários na live gravada', () => {
+      window.HTMLMediaElement.prototype.play = vi.fn().mockResolvedValue();
+      window.HTMLMediaElement.prototype.pause = vi.fn();
+
+      render(<WebinarRoom title="Live com Chat Recolhível" />);
+
+      expect(screen.getByTestId('webinar-chat')).toBeInTheDocument();
+      expect(screen.queryByTestId('btn-reopen-chat')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('btn-collapse-chat'));
+      expect(screen.queryByTestId('webinar-chat')).not.toBeInTheDocument();
+      expect(screen.getByTestId('btn-reopen-chat')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('btn-reopen-chat'));
+      expect(screen.getByTestId('webinar-chat')).toBeInTheDocument();
+      expect(screen.queryByTestId('btn-reopen-chat')).not.toBeInTheDocument();
+    });
+
+    it('deve exibir imediatamente e persistir mensagem enviada no chat de live gravada dentro do WebinarRoom', () => {
+      window.HTMLMediaElement.prototype.play = vi.fn().mockResolvedValue();
+      window.HTMLMediaElement.prototype.pause = vi.fn();
+      const originalFetch = global.fetch;
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
+      global.fetch = fetchMock;
+
+      try {
+        render(<WebinarRoom slug="live-teste" title="Live Gravada" userName="Aryaraj" />);
+
+        fireEvent.change(screen.getByTestId('chat-input-field'), {
+          target: { value: 'Minha mensagem na live gravada!' },
+        });
+        fireEvent.click(screen.getByTestId('chat-send-button'));
+
+        expect(screen.getByText('Minha mensagem na live gravada!')).toBeInTheDocument();
+        expect(fetchMock).toHaveBeenCalledWith(
+          '/api/v1/webinars/public/live-teste/chat-messages',
+          expect.objectContaining({ method: 'POST' })
+        );
+      } finally {
+        global.fetch = originalFetch;
+      }
+    });
+
+    it('deve carregar e exibir os comentários cadastrados do webinar via sync sem usar mensagens demo', async () => {
+      window.HTMLMediaElement.prototype.play = vi.fn().mockResolvedValue();
+      window.HTMLMediaElement.prototype.pause = vi.fn();
+      const originalFetch = global.fetch;
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          slug: 'teta-de-vaca',
+          title: 'teta de vaca',
+          current_time: 20,
+          current_viewers: 380,
+          scripted_messages: [
+            { id: 101, offset_seconds: 10, author_name: 'Juliana Santos', message_text: 'Comentário real cadastrado!', is_moderator: false },
+          ],
+          active_offer: null,
+        }),
+      });
+
+      try {
+        render(<WebinarRoom slug="teta-de-vaca" title="teta de vaca" />);
+        expect(await screen.findByText('Comentário real cadastrado!')).toBeInTheDocument();
+        expect(screen.queryByText(/Peguei papel e caneta para anotar tudo!/i)).not.toBeInTheDocument();
+      } finally {
+        global.fetch = originalFetch;
+      }
+    });
+
+    it('deve enviar video_offset_seconds ao comentar e exibir respostas ao vivo de moderador', () => {
+      window.HTMLMediaElement.prototype.play = vi.fn().mockResolvedValue();
+      window.HTMLMediaElement.prototype.pause = vi.fn();
+      const onRecordedUserMessage = vi.fn();
+
+      render(
+        <WebinarChat
+          currentTime={135}
+          scriptedMessages={[]}
+          liveModeratorMessages={[{ id: 'mod-1', authorName: 'Equipe de Suporte', text: '@Maria O link está abaixo!' }]}
+          userName="Maria"
+          onRecordedUserMessage={onRecordedUserMessage}
+        />
+      );
+
+      expect(screen.getByText('@Maria O link está abaixo!')).toBeInTheDocument();
+      expect(screen.getByText('Moderador')).toBeInTheDocument();
+
+      fireEvent.change(screen.getByTestId('chat-input-field'), { target: { value: 'Dúvida no minuto 2!' } });
+      fireEvent.click(screen.getByTestId('chat-send-button'));
+      expect(onRecordedUserMessage).toHaveBeenCalledWith('Dúvida no minuto 2!', 135);
+    });
+
+    it('exibe botão discreto separado de WhatsApp na hora da oferta e registra clique de progresso', () => {
+      window.HTMLMediaElement.prototype.play = vi.fn().mockResolvedValue();
+      window.HTMLMediaElement.prototype.pause = vi.fn();
+      const originalFetch = global.fetch;
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
+      global.fetch = fetchMock;
+
+      try {
+        render(
+          <WebinarRoom
+            slug="live-com-suporte"
+            title="Live com Suporte"
+            leadId={77}
+            initialTime={60}
+            offer={{
+              triggerTime: 30,
+              title: 'Produto VIP',
+              description: 'Desc',
+              originalPrice: 'R$ 997',
+              promoPrice: 'R$ 497',
+              buttonText: 'COMPRAR',
+              checkoutUrl: 'https://pay.hotmart.com/vip',
+              durationSeconds: 300,
+              initialSpots: 10,
+              supportWhatsappNumber: '5511999998888',
+              supportWhatsappMessage: 'Olá, dúvida sobre o VIP',
+            }}
+          />
+        );
+
+        const waBtn = screen.getByTestId('btn-discrete-whatsapp-support');
+        expect(waBtn).toBeInTheDocument();
+        expect(waBtn.getAttribute('href')).toContain('https://wa.me/5511999998888');
+
+        fireEvent.click(waBtn);
+        expect(fetchMock).toHaveBeenCalledWith(
+          '/api/v1/webinars/public/live-com-suporte/attendee-progress',
+          expect.objectContaining({ method: 'POST' })
+        );
+      } finally {
+        global.fetch = originalFetch;
+      }
     });
   });
 });

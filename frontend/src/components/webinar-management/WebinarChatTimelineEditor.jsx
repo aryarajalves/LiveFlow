@@ -1,14 +1,32 @@
 import React, { useState } from 'react';
-import { Plus, Trash2, Clock, ShieldCheck, User } from 'lucide-react';
+import { Plus, Trash2, Clock, ShieldCheck, User, Sparkles, Info, Pencil, Check, X } from 'lucide-react';
 import PaginationBar from './PaginationBar';
+import AiChatScriptModal from './AiChatScriptModal';
+import BulkDeleteCommentsModal from './BulkDeleteCommentsModal';
 
-export default function WebinarChatTimelineEditor({ messages = [], onChange, pageSize = 10 }) {
+export default function WebinarChatTimelineEditor({
+  messages = [],
+  onChange,
+  pageSize = 10,
+  webinarId = null,
+  videoTranscript = [],
+}) {
   const [minInput, setMinInput] = useState('');
   const [secInput, setSecInput] = useState('');
   const [authorInput, setAuthorInput] = useState('');
   const [textInput, setTextInput] = useState('');
   const [isModerator, setIsModerator] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
+  const [aiModalOpen, setAiModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [editMin, setEditMin] = useState('0');
+  const [editSec, setEditSec] = useState('0');
+  const [editAuthor, setEditAuthor] = useState('');
+  const [editText, setEditText] = useState('');
+  const [editModerator, setEditModerator] = useState(false);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
+  const hasTranscript = Array.isArray(videoTranscript) && videoTranscript.length > 0;
 
   const formatOffset = (seconds) => {
     const m = Math.floor(seconds / 60);
@@ -48,6 +66,62 @@ export default function WebinarChatTimelineEditor({ messages = [], onChange, pag
   const handleDeleteMessage = (id) => {
     const updated = messages.filter((m) => m.id !== id);
     onChange(updated);
+    setSelectedIds((prev) => prev.filter((itemId) => itemId !== id));
+    if (editingId === id) setEditingId(null);
+  };
+
+  const allSelected = messages.length > 0 && messages.every((m) => selectedIds.includes(m.id));
+  const toggleSelectAll = () => {
+    if (allSelected) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(messages.map((m) => m.id));
+    }
+  };
+  const toggleSelectOne = (id) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+  const handleConfirmBulkDelete = () => {
+    const selectedSet = new Set(selectedIds);
+    const updated = messages.filter((m) => !selectedSet.has(m.id));
+    onChange(updated);
+    setSelectedIds([]);
+    setBulkDeleteConfirmOpen(false);
+    setCurrentPage(1);
+    if (editingId && selectedSet.has(editingId)) setEditingId(null);
+  };
+
+  const handleStartEdit = (msg) => {
+    const totalSec = Math.max(0, Number(msg.offset || 0));
+    setEditingId(msg.id);
+    setEditMin(String(Math.floor(totalSec / 60)));
+    setEditSec(String(totalSec % 60));
+    setEditAuthor(msg.author || '');
+    setEditText(msg.text || '');
+    setEditModerator(Boolean(msg.isModerator));
+  };
+
+  const handleSaveEdit = () => {
+    if (!editText.trim()) return;
+    const m = Math.max(0, parseInt(editMin, 10) || 0);
+    const s = Math.max(0, Math.min(59, parseInt(editSec, 10) || 0));
+    const newOffset = m * 60 + s;
+    const updated = messages
+      .map((item) =>
+        item.id === editingId
+          ? {
+              ...item,
+              offset: newOffset,
+              offsetSeconds: newOffset,
+              author: editAuthor.trim() || 'Participante Anônimo',
+              text: editText.trim(),
+              isModerator: editModerator,
+            }
+          : item
+      )
+      .sort((a, b) => a.offset - b.offset);
+    onChange(updated);
+    setEditingId(null);
   };
 
   const totalPages = Math.max(1, Math.ceil(messages.length / pageSize));
@@ -63,7 +137,28 @@ export default function WebinarChatTimelineEditor({ messages = [], onChange, pag
             Programe comentários automáticos para surgirem na linha do tempo exata do vídeo.
           </p>
         </div>
-        <span className="timeline-counter-badge">{messages.length} comentários programados</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <span className="timeline-counter-badge">{messages.length} comentários programados</span>
+          {hasTranscript ? (
+            <button
+              type="button"
+              onClick={() => setAiModalOpen(true)}
+              data-testid="btn-open-ai-chat-script"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 14px', borderRadius: '8px', border: '1px solid #c7d2fe', background: '#eef2ff', color: '#4f46e5', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer' }}
+            >
+              <Sparkles size={14} />
+              <span>Gerar Roteiro com IA</span>
+            </button>
+          ) : (
+            <span
+              data-testid="ai-script-requires-transcript-hint"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 12px', borderRadius: '8px', border: '1px solid #fde68a', background: '#fffbeb', color: '#b45309', fontSize: '12px', fontWeight: 500 }}
+            >
+              <Info size={14} />
+              <span>Transcreva o vídeo na aba Dados Gerais para liberar o roteiro com IA</span>
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Box para Inserir Novo Comentário na Linha do Tempo (div em vez de form para não fechar modal) */}
@@ -165,32 +260,174 @@ export default function WebinarChatTimelineEditor({ messages = [], onChange, pag
           </div>
         ) : (
           <>
-            {paginatedMessages.map((msg) => (
-              <div key={msg.id} className="timeline-message-row" data-testid={`timeline-item-${msg.id}`}>
-                <div className="timeline-timestamp-pill">
-                  <Clock size={12} />
-                  <span>{formatOffset(msg.offset)}</span>
-                </div>
-                <div className="timeline-content">
-                  <div className="timeline-author">
-                    <span>{msg.author}</span>
-                    {msg.isModerator && (
-                      <span className="moderator-tag">
-                        <ShieldCheck size={11} /> Suporte
-                      </span>
-                    )}
-                  </div>
-                  <p className="timeline-text">{msg.text}</p>
-                </div>
+            <div
+              data-testid="bulk-selection-bar"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '10px',
+                padding: '8px 12px',
+                marginBottom: '8px',
+                borderRadius: '10px',
+                background: '#f8fafc',
+                border: '1px solid #e2e8f0',
+              }}
+            >
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', fontWeight: 600, color: '#334155', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={allSelected}
+                  onChange={toggleSelectAll}
+                  data-testid="checkbox-select-all-comments"
+                />
+                <span>Selecionar todos ({messages.length})</span>
+              </label>
+              {selectedIds.length > 0 && (
                 <button
                   type="button"
-                  className="btn-delete-timeline-item"
-                  onClick={() => handleDeleteMessage(msg.id)}
-                  title="Excluir mensagem"
-                  data-testid={`delete-script-message-${msg.id}`}
+                  onClick={() => setBulkDeleteConfirmOpen(true)}
+                  data-testid="btn-bulk-delete-comments"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '6px 12px',
+                    borderRadius: '8px',
+                    border: 'none',
+                    background: '#dc2626',
+                    color: '#ffffff',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
                 >
-                  <Trash2 size={15} />
+                  <Trash2 size={13} />
+                  <span>Excluir Selecionados ({selectedIds.length})</span>
                 </button>
+              )}
+            </div>
+            {paginatedMessages.map((msg) => (
+              <div key={msg.id} className="timeline-message-row" data-testid={`timeline-item-${msg.id}`}>
+                {editingId === msg.id ? (
+                  <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '10px' }} data-testid={`edit-form-${msg.id}`}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                        <input
+                          type="number"
+                          min="0"
+                          max="300"
+                          value={editMin}
+                          onChange={(e) => setEditMin(e.target.value)}
+                          className="time-input"
+                          style={{ width: '58px' }}
+                          data-testid="edit-msg-min"
+                        />
+                        <span>:</span>
+                        <input
+                          type="number"
+                          min="0"
+                          max="59"
+                          value={editSec}
+                          onChange={(e) => setEditSec(e.target.value)}
+                          className="time-input"
+                          style={{ width: '58px' }}
+                          data-testid="edit-msg-sec"
+                        />
+                      </div>
+                      <input
+                        type="text"
+                        value={editAuthor}
+                        onChange={(e) => setEditAuthor(e.target.value)}
+                        placeholder="Autor"
+                        className="text-input"
+                        style={{ flex: '1 1 150px' }}
+                        data-testid="edit-msg-author"
+                      />
+                      <label className="checkbox-label" style={{ fontSize: '12px' }}>
+                        <input
+                          type="checkbox"
+                          checked={editModerator}
+                          onChange={(e) => setEditModerator(e.target.checked)}
+                          data-testid="edit-msg-moderator"
+                        />
+                        <span>Suporte</span>
+                      </label>
+                    </div>
+                    <input
+                      type="text"
+                      value={editText}
+                      onChange={(e) => setEditText(e.target.value)}
+                      placeholder="Mensagem do comentário"
+                      className="text-input"
+                      data-testid="edit-msg-text"
+                    />
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                      <button
+                        type="button"
+                        onClick={() => setEditingId(null)}
+                        data-testid="btn-cancel-edit-msg"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '6px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#fff', color: '#475569', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
+                      >
+                        <X size={13} /> Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleSaveEdit}
+                        data-testid="btn-save-edit-msg"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '6px 12px', borderRadius: '8px', border: 'none', background: '#4f46e5', color: '#fff', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
+                      >
+                        <Check size={13} /> Salvar
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.includes(msg.id)}
+                      onChange={() => toggleSelectOne(msg.id)}
+                      aria-label={`Selecionar comentário de ${msg.author}`}
+                      data-testid={`select-comment-checkbox-${msg.id}`}
+                      style={{ cursor: 'pointer', flexShrink: 0 }}
+                    />
+                    <div className="timeline-timestamp-pill">
+                      <Clock size={12} />
+                      <span>{formatOffset(msg.offset)}</span>
+                    </div>
+                    <div className="timeline-content">
+                      <div className="timeline-author">
+                        <span>{msg.author}</span>
+                        {msg.isModerator && (
+                          <span className="moderator-tag">
+                            <ShieldCheck size={11} /> Suporte
+                          </span>
+                        )}
+                      </div>
+                      <p className="timeline-text">{msg.text}</p>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      <button
+                        type="button"
+                        className="btn-delete-timeline-item"
+                        onClick={() => handleStartEdit(msg)}
+                        title="Editar comentário"
+                        data-testid={`edit-script-message-${msg.id}`}
+                      >
+                        <Pencil size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-delete-timeline-item"
+                        onClick={() => handleDeleteMessage(msg.id)}
+                        title="Excluir mensagem"
+                        data-testid={`delete-script-message-${msg.id}`}
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
             ))}
             <PaginationBar
@@ -204,6 +441,24 @@ export default function WebinarChatTimelineEditor({ messages = [], onChange, pag
           </>
         )}
       </div>
+      <AiChatScriptModal
+        isOpen={aiModalOpen}
+        webinarId={webinarId}
+        videoTranscript={videoTranscript}
+        onApplyMessages={(generated, mode) => {
+          const next = mode === 'replace' ? [...generated] : [...messages, ...generated];
+          onChange(next.sort((a, b) => a.offset - b.offset));
+          setCurrentPage(1);
+          setSelectedIds([]);
+        }}
+        onClose={() => setAiModalOpen(false)}
+      />
+      <BulkDeleteCommentsModal
+        isOpen={bulkDeleteConfirmOpen}
+        count={selectedIds.length}
+        onCancel={() => setBulkDeleteConfirmOpen(false)}
+        onConfirm={handleConfirmBulkDelete}
+      />
     </div>
   );
 }

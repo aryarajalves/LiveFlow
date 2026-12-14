@@ -27,9 +27,16 @@ class Webinar(Base):
     video_s3_key = Column(String(255), nullable=True) # Referência da chave no bucket B2 se hospedado internamente
     logo_url = Column(Text, nullable=True) # Logomarca opcional da transmissão para branding na Landing Page e Live
     landing_page_config = Column(JSON, nullable=True) # Textos e elementos customizáveis da página de inscrição
+    video_transcript = Column(JSON, nullable=True) # Transcrição com timestamps gerada via IA (Whisper)
+    retention_pins = Column(JSON, nullable=True) # Pinos/marcos de retenção da live gravada
     
     duration_seconds = Column(Integer, default=2700, nullable=False) # Duração padrão: 45 min
     base_viewers = Column(Integer, default=350, nullable=False)
+    peak_viewers = Column(Integer, nullable=True)
+    peak_minute = Column(Integer, nullable=True)
+    replay_enabled = Column(Boolean, default=False, nullable=False)
+    replay_expires_at = Column(DateTime, nullable=True)
+    engagement_config = Column(JSON, nullable=True)
     status = Column(String(30), default="active", nullable=False) # 'active', 'draft', 'archived'
 
     created_at = Column(DateTime, default=utc_now, nullable=False)
@@ -70,7 +77,11 @@ class WebinarOffer(Base):
     button_text = Column(String(100), default="QUERO GARANTIR MINHA VAGA", nullable=False)
     checkout_url = Column(Text, nullable=False)
     countdown_seconds = Column(Integer, default=900, nullable=False) # Tempo de escassez da oferta (15 min)
+    countdown_label = Column(String(120), default="Bônus especial expira em", nullable=True)
+    hide_when_expired = Column(Boolean, default=False, nullable=False)
     initial_spots = Column(Integer, default=15, nullable=False)
+    support_whatsapp_number = Column(String(30), nullable=True)
+    support_whatsapp_message = Column(String(500), nullable=True)
     created_at = Column(DateTime, default=utc_now, nullable=False)
 
     webinar = relationship("Webinar", back_populates="offers")
@@ -89,6 +100,7 @@ class WebinarAttendee(Base):
     session_time = Column(DateTime, nullable=True)
     watch_time_seconds = Column(Integer, default=0, nullable=False)
     clicked_offer = Column(Boolean, default=False, nullable=False)
+    clicked_support_whatsapp = Column(Boolean, default=False, nullable=False)
     utm_source = Column(String(100), nullable=True)
     utm_medium = Column(String(100), nullable=True)
     utm_campaign = Column(String(100), nullable=True)
@@ -109,6 +121,8 @@ class MeetChatMessage(Base):
     text = Column(Text, nullable=False)
     parent_uid = Column(String(100), nullable=True, index=True)
     reactions = Column(JSON, default=dict, nullable=False)
+    video_offset_seconds = Column(Integer, nullable=True)
+    is_moderator = Column(Boolean, default=False, nullable=False)
     created_at_ms = Column(BigInteger, nullable=False, index=True)
     created_at = Column(DateTime, default=utc_now, nullable=False)
 

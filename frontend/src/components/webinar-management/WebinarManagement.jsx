@@ -4,6 +4,7 @@ import WebinarList from './WebinarList';
 import WebinarModal from './WebinarModal';
 import DeleteWebinarModal from './DeleteWebinarModal';
 import { useToast } from '../../context/ToastContext';
+import { useVideoUpload } from '../../context/VideoUploadContext';
 import './webinar-management.css';
 
 // Webinars iniciais para demonstração e fallback offline
@@ -73,18 +74,26 @@ const mapBackendToFrontend = (item) => ({
   videoS3Key: item.video_s3_key,
   logoUrl: item.logo_url || '',
   landingPageConfig: item.landing_page_config || null,
+  videoTranscript: Array.isArray(item.video_transcript) ? item.video_transcript : [],
+  retentionPins: Array.isArray(item.retention_pins) ? item.retention_pins : [],
+  replayEnabled: Boolean(item.replay_enabled),
+  replayExpiresAt: item.replay_expires_at ? String(item.replay_expires_at).slice(0, 16) : '',
+  engagementConfig: item.engagement_config || { polls: [], handouts: [], floating_reactions_enabled: true },
   durationMinutes: Math.round((item.duration_seconds || 2700) / 60),
-  baseViewers: item.base_viewers || 350,
+  baseViewers: item.base_viewers ?? 25,
+  peakViewers: item.peak_viewers ?? item.base_viewers ?? 450,
+  peakMinute: item.peak_minute ?? Math.max(1, Math.round(((item.duration_seconds || 2700) / 60) * 0.35)),
   status: item.status || 'active',
   scriptedMessages: (item.chat_messages || []).map((m) => ({
     id: `msg-${m.id || Math.random()}`,
-    offset: Math.floor((m.offset_seconds || 0) / 60),
-    offsetSeconds: m.offset_seconds,
+    offset: Number(m.offset_seconds || 0),
+    offsetSeconds: Number(m.offset_seconds || 0),
     author: m.author_name,
     text: m.message_text,
     isModerator: m.is_moderator,
   })),
   offer: item.offers && item.offers.length > 0 ? {
+    enabled: true,
     triggerTime: item.offers[0].trigger_seconds,
     title: item.offers[0].title,
     description: item.offers[0].description,
@@ -93,7 +102,11 @@ const mapBackendToFrontend = (item) => ({
     buttonText: item.offers[0].button_text,
     checkoutUrl: item.offers[0].checkout_url,
     durationSeconds: item.offers[0].countdown_seconds,
+    countdownLabel: item.offers[0].countdown_label || 'Bônus especial expira em',
+    hideWhenExpired: Boolean(item.offers[0].hide_when_expired),
     initialSpots: item.offers[0].initial_spots,
+    supportWhatsappNumber: item.offers[0].support_whatsapp_number || '',
+    supportWhatsappMessage: item.offers[0].support_whatsapp_message || '',
   } : null,
 });
 
@@ -107,25 +120,36 @@ const mapFrontendToBackend = (formData) => ({
   video_s3_key: formData.videoS3Key || null,
   logo_url: formData.logoUrl || null,
   landing_page_config: formData.landingPageConfig || null,
+  video_transcript: Array.isArray(formData.videoTranscript) && formData.videoTranscript.length > 0 ? formData.videoTranscript : null,
+  retention_pins: Array.isArray(formData.retentionPins) ? formData.retentionPins : null,
+  replay_enabled: Boolean(formData.replayEnabled),
+  replay_expires_at: formData.replayExpiresAt ? new Date(formData.replayExpiresAt).toISOString() : null,
+  engagement_config: formData.engagementConfig || null,
   duration_seconds: (formData.durationMinutes || 45) * 60,
-  base_viewers: formData.baseViewers || 350,
+  base_viewers: formData.baseViewers || 25,
+  peak_viewers: formData.peakViewers || null,
+  peak_minute: formData.peakMinute || null,
   status: formData.status || 'active',
   chat_messages: (formData.scriptedMessages || []).map((m) => ({
-    offset_seconds: m.offsetSeconds !== undefined ? m.offsetSeconds : (m.offset || 0) * 60,
+    offset_seconds: Math.max(0, Number(m.offset !== undefined ? m.offset : (m.offsetSeconds || 0))),
     author_name: m.author || 'Participante',
     message_text: m.text || '',
     is_moderator: Boolean(m.isModerator),
   })),
-  offer: formData.offer ? {
+  offer: formData.offer && formData.offer.enabled !== false && Boolean(formData.offer.title?.trim()) ? {
     trigger_seconds: formData.offer.triggerTime || 600,
     title: formData.offer.title,
     description: formData.offer.description || '',
     original_price: formData.offer.originalPrice || '',
-    promo_price: formData.offer.promoPrice,
+    promo_price: formData.offer.promoPrice || '',
     button_text: formData.offer.buttonText || 'QUERO GARANTIR MINHA VAGA',
-    checkout_url: formData.offer.checkoutUrl,
+    checkout_url: formData.offer.checkoutUrl || '',
     countdown_seconds: formData.offer.durationSeconds || 900,
+    countdown_label: formData.offer.countdownLabel || 'Bônus especial expira em',
+    hide_when_expired: Boolean(formData.offer.hideWhenExpired),
     initial_spots: formData.offer.initialSpots || 10,
+    support_whatsapp_number: formData.offer.supportWhatsappNumber || null,
+    support_whatsapp_message: formData.offer.supportWhatsappMessage || null,
   } : null,
 });
 
@@ -148,6 +172,7 @@ export default function WebinarManagement({ onOpenLiveWebinar, onOpenLandingWebi
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [webinarToDelete, setWebinarToDelete] = useState(null);
   const { addToast } = useToast();
+  const videoUpload = useVideoUpload();
 
   const persistWebinars = (newItems) => {
     setWebinars(newItems);
@@ -178,6 +203,12 @@ export default function WebinarManagement({ onOpenLiveWebinar, onOpenLandingWebi
 
   useEffect(() => {
     fetchWebinars();
+  }, [fetchWebinars]);
+
+  useEffect(() => {
+    const onUploaded = () => { fetchWebinars(); };
+    window.addEventListener('liveflow:webinar-video-uploaded', onUploaded);
+    return () => window.removeEventListener('liveflow:webinar-video-uploaded', onUploaded);
   }, [fetchWebinars]);
 
   const handleCreateNew = () => {
@@ -241,6 +272,9 @@ export default function WebinarManagement({ onOpenLiveWebinar, onOpenLandingWebi
             const createdBackend = await res.json();
             const mapped = mapBackendToFrontend(createdBackend);
             persistWebinars([mapped, ...webinars]);
+            if (videoUpload?.uploadState?.isOpen && videoUpload?.uploadState?.status === 'uploading') {
+              videoUpload.bindUploadTargetWebinar(mapped.id);
+            }
             addToast('Webinar criado e persistido no PostgreSQL!', 'success');
             setIsEditorOpen(false);
             setEditingWebinar(null);

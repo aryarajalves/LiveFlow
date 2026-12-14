@@ -24,6 +24,8 @@ def serialize_meet_chat_message(msg: MeetChatMessage) -> Dict[str, Any]:
         "text": msg.text,
         "parentId": msg.parent_uid,
         "reactions": msg.reactions or {},
+        "videoOffsetSeconds": getattr(msg, "video_offset_seconds", None),
+        "isModerator": bool(getattr(msg, "is_moderator", False)),
         "timestamp": msg.created_at_ms,
         "channel": msg.channel,
     }
@@ -58,6 +60,8 @@ def save_meet_chat_message(
             text=text,
             parent_uid=payload.get("parent_id") or None,
             reactions={},
+            video_offset_seconds=payload.get("video_offset_seconds"),
+            is_moderator=bool(payload.get("is_moderator", False)),
             created_at_ms=ts_ms,
         )
         db.add(msg_obj)
@@ -229,4 +233,40 @@ def clear_meet_chat_history_for_webinar(db: Session, webinar_id: int) -> int:
     )
     db.commit()
     logger.info(f"[Meet Chat] Histórico limpo para webinar_id={webinar_id} ({deleted} mensagens removidas).")
+    return deleted
+
+
+def get_live_moderator_replies(db: Session, slug: str, since_ms: int = 0) -> List[Dict[str, Any]]:
+    """Retorna respostas de moderador enviadas pelo painel após since_ms para exibição ao vivo."""
+    webinar = db.query(Webinar).filter(Webinar.slug == slug).first()
+    if not webinar:
+        return []
+
+    rows = (
+        db.query(MeetChatMessage)
+        .filter(
+            MeetChatMessage.webinar_id == webinar.id,
+            MeetChatMessage.channel == "general",
+            MeetChatMessage.is_moderator == True,  # noqa: E712
+            MeetChatMessage.created_at_ms > since_ms,
+        )
+        .order_by(MeetChatMessage.created_at_ms.asc(), MeetChatMessage.id.asc())
+        .limit(100)
+        .all()
+    )
+    return [serialize_meet_chat_message(r) for r in rows]
+
+
+def delete_meet_chat_message_thread(db: Session, webinar_id: int, message_uid: str) -> int:
+    """Remove uma mensagem específica e todas as respostas da sua thread."""
+    deleted = (
+        db.query(MeetChatMessage)
+        .filter(
+            MeetChatMessage.webinar_id == webinar_id,
+            (MeetChatMessage.message_uid == message_uid) | (MeetChatMessage.parent_uid == message_uid),
+        )
+        .delete(synchronize_session=False)
+    )
+    db.commit()
+    logger.info(f"[Meet Chat] Mensagem '{message_uid}' e thread removidas de webinar_id={webinar_id} ({deleted} registros).")
     return deleted

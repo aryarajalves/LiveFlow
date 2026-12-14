@@ -170,4 +170,44 @@ describe('WebinarAttendeesTab (Aba de Inscritos / Leads Coletados)', () => {
     expect(screen.getByText('Lead 7')).toBeInTheDocument();
     expect(screen.queryByText('Lead 1')).not.toBeInTheDocument();
   });
+
+  it('exibe múltiplos acessos agrupados com botão Ver todos quando houver mais de 3 datas', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        items: [
+          {
+            id: 10,
+            name: 'ARYARAJ ALVES',
+            phone: '+55 85988146141',
+            email: 'aryarajunity@gmail.com',
+            utm_source: 'Direto',
+            created_at: '2026-12-14T14:06:00Z',
+            access_count: 5,
+            access_history: [
+              '2026-12-14T14:06:00Z',
+              '2026-12-14T12:53:00Z',
+              '2026-12-14T12:52:00Z',
+              '2026-12-14T12:21:00Z',
+              '2026-12-14T12:09:00Z',
+            ],
+          },
+        ],
+        total: 1,
+        page: 1,
+        limit: 10,
+        total_pages: 1,
+      }),
+    });
+
+    render(<WebinarAttendeesTab webinarId={1} webinarSlug="teste-live" />);
+
+    expect(await screen.findByTestId('attendee-access-count-0')).toHaveTextContent('5 acessos');
+    expect(screen.getByText(/14\/12\/2026.*11:06/)).toBeInTheDocument();
+    expect(screen.queryByText(/14\/12\/2026.*09:09/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('btn-toggle-history-0'));
+    expect(await screen.findByText(/14\/12\/2026.*09:09/)).toBeInTheDocument();
+    expect(screen.getByTestId('btn-toggle-history-0')).toHaveTextContent('Ocultar');
+  });
 });

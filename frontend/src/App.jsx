@@ -8,6 +8,7 @@ import Register from './components/Register';
 import ResetPassword from './components/ResetPassword';
 import LogoutConfirmModal from './components/LogoutConfirmModal';
 import { WebinarRoom } from './components/webinar-room';
+import WebinarReplayRoom from './components/webinar-room/WebinarReplayRoom';
 import { WebinarManagement } from './components/webinar-management';
 import { WebinarLandingPage } from './components/webinar-landing';
 import { useToast } from './context/ToastContext';
@@ -187,6 +188,13 @@ function App() {
         }}
       />
     );
+  }
+
+  // Rota pública para a Sala de Replay (/replay?slug=...)
+  if (pathname.includes('/replay')) {
+    const params = new URLSearchParams(window.location.search);
+    const slug = params.get('slug') || 'vendas-automaticas';
+    return <WebinarReplayRoom slug={slug} />;
   }
 
   // Rota pública para a sala de transmissão ao vivo (/live ou /webinar)

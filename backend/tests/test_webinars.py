@@ -688,6 +688,132 @@ def test_delete_meeting_recording_remove_banco_e_backblaze_com_idor():
     assert list_res.json() == []
 
 
+def test_dynamic_audience_curve_and_peak_fields():
+    """Valida a curva realista de audiência (inicial -> pico no minuto -> platô no pitch -> queda final) e persistência na API."""
+    from app.services.webinar_service import calculate_dynamic_viewers
+
+    at_start = calculate_dynamic_viewers(0, 2700, 25, 500, 15, offer_trigger_seconds=1800)
+    at_rise = calculate_dynamic_viewers(450, 2700, 25, 500, 15, offer_trigger_seconds=1800)
+    at_peak = calculate_dynamic_viewers(900, 2700, 25, 500, 15, offer_trigger_seconds=1800)
+    at_pitch = calculate_dynamic_viewers(1900, 2700, 25, 500, 15, offer_trigger_seconds=1800)
+    at_end = calculate_dynamic_viewers(2700, 2700, 25, 500, 15, offer_trigger_seconds=1800)
+
+    assert at_start == 25
+    assert 25 < at_rise < 500
+    assert at_peak == 500
+    assert at_pitch >= 470
+    assert at_end == 350
+
+    headers = {"Authorization": f"Bearer {get_auth_token('produtor1@hotwebinar.com')}"}
+    create_res = client.post(
+        "/api/v1/webinars",
+        headers=headers,
+        json={
+            "title": "Live Curva Realista",
+            "slug": "live-curva-realista",
+            "schedule_type": "instant",
+            "duration_seconds": 2700,
+            "base_viewers": 25,
+            "peak_viewers": 600,
+            "peak_minute": 18,
+            "status": "active",
+        },
+    )
+    assert create_res.status_code == 201
+    created = create_res.json()
+    assert created["base_viewers"] == 25
+    assert created["peak_viewers"] == 600
+    assert created["peak_minute"] == 18
+
+    sync_res = client.get("/api/v1/webinars/public/live-curva-realista/sync")
+    assert sync_res.status_code == 200
+    sync = sync_res.json()
+    assert sync["initial_viewers"] == 25
+    assert sync["peak_viewers"] == 600
+    assert sync["peak_minute"] == 18
+    assert sync["current_viewers"] == 25
+
+
+def test_offer_countdown_label_and_hide_when_expired():
+    """Valida persistência e retorno de countdown_label e hide_when_expired na oferta."""
+    headers = {"Authorization": f"Bearer {get_auth_token('produtor1@hotwebinar.com')}"}
+    res = client.post(
+        "/api/v1/webinars",
+        headers=headers,
+        json={
+            "title": "Live Oferta Regressiva",
+            "slug": "live-oferta-regressiva",
+            "schedule_type": "instant",
+            "duration_seconds": 1800,
+            "base_viewers": 25,
+            "status": "active",
+            "offer": {
+                "trigger_seconds": 0,
+                "title": "Oferta Relâmpago",
+                "promo_price": "R$ 297",
+                "checkout_url": "https://pay.hotmart.com/relampago",
+                "countdown_seconds": 600,
+                "countdown_label": "Desconto acaba em",
+                "hide_when_expired": True,
+                "initial_spots": 10,
+            },
+        },
+    )
+    assert res.status_code == 201
+    offer = res.json()["offers"][0]
+    assert offer["countdown_label"] == "Desconto acaba em"
+    assert offer["hide_when_expired"] is True
+
+    sync_res = client.get("/api/v1/webinars/public/live-oferta-regressiva/sync")
+    assert sync_res.status_code == 200
+    active_offer = sync_res.json()["active_offer"]
+    assert active_offer["countdown_label"] == "Desconto acaba em"
+    assert active_offer["hide_when_expired"] is True
+
+
+def test_list_attendees_groups_same_person_with_access_history():
+    """Valida que múltiplos acessos da mesma pessoa (mesmo e-mail) são consolidados em 1 lead com histórico de datas."""
+    headers = {"Authorization": f"Bearer {get_auth_token('produtor1@hotwebinar.com')}"}
+    create_res = client.post(
+        "/api/v1/webinars",
+        headers=headers,
+        json={
+            "title": "Live Agrupamento Leads",
+            "slug": "live-agrupamento-leads",
+            "schedule_type": "instant",
+            "duration_seconds": 1800,
+            "base_viewers": 25,
+            "status": "active",
+        },
+    )
+    assert create_res.status_code == 201
+    wid = create_res.json()["id"]
+
+    # 3 acessos da mesma pessoa (mesmo e-mail, telefones variados) + 1 de outra pessoa
+    for phone in ["+55 85 98814-6141", "+55 85 98814-1614", "+55 85 99988-1144"]:
+        r = client.post(
+            "/api/v1/webinars/public/live-agrupamento-leads/register",
+            json={"name": "ARYARAJ ALVES", "phone": phone, "email": "aryarajunity@gmail.com"},
+        )
+        assert r.status_code == 201
+
+    r_other = client.post(
+        "/api/v1/webinars/public/live-agrupamento-leads/register",
+        json={"name": "Maria Souza", "phone": "+55 11 97777-6666", "email": "maria@teste.com"},
+    )
+    assert r_other.status_code == 201
+
+    list_res = client.get(f"/api/v1/webinars/{wid}/attendees?page=1&limit=10", headers=headers)
+    assert list_res.status_code == 200
+    data = list_res.json()
+    assert data["total"] == 2
+    assert len(data["items"]) == 2
+
+    ary_item = next(item for item in data["items"] if item["email"] == "aryarajunity@gmail.com")
+    assert ary_item["access_count"] == 3
+    assert len(ary_item["access_history"]) == 3
+
+
 
 
 

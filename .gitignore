@@ -23,6 +23,7 @@ dist/
 frontend/dist/
 build/
 *.egg-info/
+backups_refactor/
 
 # Bancos de Dados locais e temporários
 *.db

@@ -1,7 +1,7 @@
 """
 Testes unitários para o serviço e endpoint de tokens JWT do LiveKit SFU.
 """
-from jose import jwt
+import jwt
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine

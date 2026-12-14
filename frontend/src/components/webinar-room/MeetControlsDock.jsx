@@ -15,6 +15,7 @@ import {
   ScanFace,
   MoreVertical,
   UserCog,
+  AlertTriangle,
 } from 'lucide-react';
 import MeetReactionsPicker from './MeetReactionsPicker';
 
@@ -39,6 +40,7 @@ export default function MeetControlsDock({
   canViewParticipants = true,
   onOpenParticipantsModal,
   onOpenProfileModal,
+  onOpenPanicModal,
   isChatOpen,
   onToggleChat,
   onSendReaction,
@@ -259,6 +261,23 @@ export default function MeetControlsDock({
               >
                 <UserCog size={16} />
                 <span>Minhas Informações</span>
+              </button>
+            )}
+
+            {/* Botão de Pânico (Emergência - Apenas Moderadores) */}
+            {canViewParticipants && onOpenPanicModal && (
+              <button
+                type="button"
+                className="meet-dock-btn btn-hangup"
+                onClick={() => {
+                  onOpenPanicModal();
+                  setMoreMenuOpen(false);
+                }}
+                data-testid="btn-meet-panic"
+                style={{ width: '100%', justifyContent: 'flex-start', borderRadius: '10px', height: '40px' }}
+              >
+                <AlertTriangle size={16} />
+                <span>Botão de Pânico</span>
               </button>
             )}
           </div>

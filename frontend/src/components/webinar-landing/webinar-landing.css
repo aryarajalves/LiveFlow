@@ -5,8 +5,8 @@
 .webinar-landing-page {
   position: relative;
   min-height: 100vh;
-  background: radial-gradient(circle at 50% 20%, #15192c 0%, #07090f 100%);
-  color: #f1f5f9;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  color: #0f172a;
   font-family: inherit;
   overflow-x: hidden;
   display: flex;
@@ -21,7 +21,7 @@
   transform: translateX(-50%);
   width: 800px;
   height: 500px;
-  background: radial-gradient(circle, rgba(99, 102, 241, 0.25) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.08) 0%, transparent 70%);
   filter: blur(80px);
   pointer-events: none;
   z-index: 0;
@@ -133,7 +133,7 @@
   font-size: 38px;
   line-height: 1.2;
   font-weight: 800;
-  color: #fff;
+  color: #0f172a;
   letter-spacing: -0.02em;
   margin: 0;
 }
@@ -141,7 +141,7 @@
 .landing-subtitle {
   font-size: 16px;
   line-height: 1.6;
-  color: #94a3b8;
+  color: #475569;
   margin: 0;
 }
 
@@ -158,7 +158,7 @@
   align-items: center;
   gap: 12px;
   font-size: 14px;
-  color: #e2e8f0;
+  color: #334155;
   font-weight: 500;
 }
 
@@ -174,7 +174,7 @@
   gap: 14px;
   margin-top: 14px;
   padding-top: 20px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid #e2e8f0;
 }
 
 .social-proof-avatars {
@@ -186,7 +186,7 @@
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  border: 2px solid #0f172a;
+  border: 2px solid #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -209,12 +209,12 @@
   display: flex;
   flex-direction: column;
   font-size: 12px;
-  color: #94a3b8;
+  color: #64748b;
   line-height: 1.3;
 }
 
 .social-proof-text strong {
-  color: #f8fafc;
+  color: #0f172a;
 }
 
 /* Card de Inscrição */
@@ -226,11 +226,10 @@
 .landing-registration-card {
   width: 100%;
   max-width: 440px;
-  background: rgba(30, 41, 59, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
   border-radius: 16px;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5), 0 0 25px rgba(99, 102, 241, 0.2);
-  backdrop-filter: blur(16px);
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.08), 0 4px 16px rgba(99, 102, 241, 0.08);
   overflow: hidden;
 }
 
@@ -266,14 +265,14 @@
 .card-header-box h2 {
   font-size: 22px;
   font-weight: 800;
-  color: #fff;
+  color: #0f172a;
   margin: 0 0 6px 0;
   letter-spacing: -0.01em;
 }
 
 .card-header-box p {
   font-size: 13px;
-  color: #94a3b8;
+  color: #64748b;
   margin: 0;
   line-height: 1.4;
 }
@@ -309,9 +308,9 @@
   flex-shrink: 0 !important;
   padding: 12px 4px !important;
   border-radius: 10px !important;
-  border: 1px solid rgba(255, 255, 255, 0.15) !important;
-  background: rgba(15, 23, 42, 0.85) !important;
-  color: #fff !important;
+  border: 1px solid #cbd5e1 !important;
+  background: #ffffff !important;
+  color: #0f172a !important;
   font-size: 13px !important;
   font-weight: 700 !important;
   text-align: center !important;
@@ -328,8 +327,8 @@
 }
 
 .landing-ddi-select option {
-  background: #0f172a;
-  color: #fff;
+  background: #ffffff;
+  color: #0f172a;
   text-align: left;
 }
 
@@ -344,16 +343,16 @@
 .form-label {
   font-size: 12px;
   font-weight: 600;
-  color: #cbd5e1;
+  color: #334155;
 }
 
 .landing-input {
   width: 100%;
   padding: 12px 14px;
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  background: rgba(15, 23, 42, 0.7);
-  color: #fff;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
   font-size: 14px;
   box-sizing: border-box;
   outline: none;

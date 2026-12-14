@@ -10,6 +10,7 @@ export default function WebinarAttendeesTab({ webinarId, webinarSlug, pageSize =
   const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
+  const [expandedHistory, setExpandedHistory] = useState({});
 
   const fetchAttendees = async (pageToLoad = currentPage, searchTerm = searchQuery) => {
     setLoading(true);
@@ -69,9 +70,26 @@ export default function WebinarAttendeesTab({ webinarId, webinarSlug, pageSize =
 
     const mergedMap = new Map();
     [...backendData, ...localData].forEach((item) => {
-      const key = item.id || `${item.phone}_${item.email}`;
+      const normEmail = (item.email || '').trim().toLowerCase();
+      const normPhone = (item.phone || '').trim();
+      const key = normEmail || normPhone || String(item.id);
+      const itemDates = Array.isArray(item.access_history) && item.access_history.length > 0
+        ? item.access_history
+        : (item.created_at ? [item.created_at] : []);
       if (!mergedMap.has(key)) {
-        mergedMap.set(key, item);
+        mergedMap.set(key, {
+          ...item,
+          access_count: item.access_count || itemDates.length || 1,
+          access_history: itemDates,
+        });
+      } else {
+        const existing = mergedMap.get(key);
+        const combined = Array.from(new Set([...(existing.access_history || []), ...itemDates]));
+        mergedMap.set(key, {
+          ...existing,
+          access_count: combined.length || existing.access_count,
+          access_history: combined,
+        });
       }
     });
 
@@ -142,14 +160,18 @@ export default function WebinarAttendeesTab({ webinarId, webinarSlug, pageSize =
 
   const handleExportCsv = () => {
     if (attendees.length === 0) return;
-    const headers = ['Nome', 'WhatsApp', 'Email', 'Data de Inscrição', 'Origem (UTM)'];
-    const rows = attendees.map((a) => [
-      `"${a.name || ''}"`,
-      `"${a.phone || ''}"`,
-      `"${a.email || ''}"`,
-      `"${formatDate(a.created_at)}"`,
-      `"${a.utm_source || 'Direto'}"`,
-    ]);
+    const headers = ['Nome', 'WhatsApp', 'Email', 'Acessos à Live', 'Origem (UTM)'];
+    const rows = attendees.map((a) => {
+      const hist = Array.isArray(a.access_history) && a.access_history.length > 0 ? a.access_history : [a.created_at];
+      const formattedHist = hist.map((dt) => formatDate(dt)).join(' | ');
+      return [
+        `"${a.name || ''}"`,
+        `"${a.phone || ''}"`,
+        `"${a.email || ''}"`,
+        `"${formattedHist}"`,
+        `"${a.utm_source || 'Direto'}"`,
+      ];
+    });
 
     const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -233,7 +255,7 @@ export default function WebinarAttendeesTab({ webinarId, webinarSlug, pageSize =
                 <th>Nome</th>
                 <th>WhatsApp</th>
                 <th>E-mail</th>
-                <th>Data da Inscrição</th>
+                <th>Acessos à Live</th>
                 <th>Origem</th>
               </tr>
             </thead>
@@ -273,10 +295,58 @@ export default function WebinarAttendeesTab({ webinarId, webinarSlug, pageSize =
                     </div>
                   </td>
                   <td>
-                    <div className="attendee-date-cell">
-                      <Calendar size={13} className="cell-icon" />
-                      <span>{formatDate(lead.created_at)}</span>
-                    </div>
+                    {(() => {
+                      const history = Array.isArray(lead.access_history) && lead.access_history.length > 0
+                        ? lead.access_history
+                        : [lead.created_at];
+                      const rowKey = lead.id || lead.email || lead.phone || idx;
+                      const isExpanded = Boolean(expandedHistory[rowKey]);
+                      const visibleDates = isExpanded ? history : history.slice(0, 3);
+                      return (
+                        <div className="attendee-date-cell" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: '4px' }}>
+                          {history.length > 1 && (
+                            <span
+                              data-testid={`attendee-access-count-${idx}`}
+                              style={{
+                                fontSize: '11px',
+                                fontWeight: 700,
+                                padding: '2px 7px',
+                                borderRadius: '999px',
+                                background: '#eef2ff',
+                                color: '#4338ca',
+                                border: '1px solid #c7d2fe',
+                              }}
+                            >
+                              {history.length} acessos
+                            </span>
+                          )}
+                          {visibleDates.map((dt, dIdx) => (
+                            <div key={`${rowKey}-dt-${dIdx}`} style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '12px' }}>
+                              <Calendar size={12} className="cell-icon" />
+                              <span>{formatDate(dt)}</span>
+                            </div>
+                          ))}
+                          {history.length > 3 && (
+                            <button
+                              type="button"
+                              data-testid={`btn-toggle-history-${idx}`}
+                              onClick={() => setExpandedHistory((prev) => ({ ...prev, [rowKey]: !isExpanded }))}
+                              style={{
+                                border: 'none',
+                                background: 'transparent',
+                                color: '#4f46e5',
+                                fontSize: '11.5px',
+                                fontWeight: 600,
+                                padding: 0,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              {isExpanded ? 'Ocultar' : `Ver todos (${history.length})`}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </td>
                   <td>
                     <span className="utm-badge" title={lead.utm_source ? `UTM: ${lead.utm_source}` : 'Acesso Direto'}>

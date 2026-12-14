@@ -67,6 +67,13 @@ Registro de migrações e atualizações estruturais do banco de dados (PostgreS
 
 ---
 
+### [14/12/2026] - Transcrição de Vídeo por IA na Tabela Webinars
+- **Tabela Afetada:** `webinars`
+- **Nova Coluna:** `video_transcript` (JSON NULL) — Armazena os segmentos de transcrição com timestamps (`start`, `end`, `text`) gerados via OpenAI Whisper para reutilização na criação de roteiros de chat com IA.
+- **Script de Migração:** `backend/scripts/add_webinar_transcript_column.py`
+
+---
+
 ### [11/11/2026] - Suporte a Reuniões ao Vivo via Google Meet (Tipo de Transmissão)
 - **Tabela Afetada:** `webinars`
 - **Novas Colunas:**
@@ -93,3 +100,33 @@ Registro de migrações e atualizações estruturais do banco de dados (PostgreS
 
 
 
+
+## 2026-12-14 — Minutagem do vídeo e respostas de moderador em `meet_chat_messages`
+- **Tabela:** `meet_chat_messages`
+- **Colunas adicionadas:** `video_offset_seconds INTEGER NULL`, `is_moderator BOOLEAN DEFAULT FALSE NOT NULL`
+- **Auto-migração:** `backend/app/main.py` (`lifespan`)
+- **Script:** `backend/scripts/add_meet_chat_offset_moderator_columns.py`
+
+## 2026-12-14 — Retenção, Pinos e Suporte WhatsApp
+- **Tabelas:** `webinars`, `webinar_offers`, `webinar_attendees`
+- **Colunas adicionadas:** `webinars.retention_pins JSON`, `webinar_offers.support_whatsapp_number VARCHAR(30)`, `webinar_offers.support_whatsapp_message VARCHAR(500)`, `webinar_attendees.clicked_support_whatsapp BOOLEAN DEFAULT FALSE NOT NULL`
+- **Auto-migração:** `backend/app/main.py` (`lifespan`)
+- **Script:** `backend/scripts/add_retention_and_support_columns.py`
+
+## 2026-12-14 — Curva Dinâmica de Audiência em `webinars`
+- **Tabela:** `webinars`
+- **Colunas adicionadas:** `peak_viewers INTEGER NULL`, `peak_minute INTEGER NULL`
+- **Auto-migração:** `backend/app/main.py` (`lifespan`)
+- **Script:** `backend/scripts/20261214_add_audience_curve_columns.py`
+
+## 2026-12-14 — Sala de Replay e Engajamento Interativo em `webinars`
+- **Tabela:** `webinars`
+- **Colunas adicionadas:** `replay_enabled BOOLEAN DEFAULT FALSE NOT NULL`, `replay_expires_at TIMESTAMP NULL`, `engagement_config JSON NULL`
+- **Auto-migração:** `backend/app/main.py` (`lifespan`)
+- **Script:** `backend/scripts/20261214_add_replay_and_engagement_columns.py`
+
+## 2026-12-14 — Cronômetro Regressivo na Oferta em `webinar_offers`
+- **Tabela:** `webinar_offers`
+- **Colunas adicionadas:** `countdown_label VARCHAR(120) DEFAULT 'Bônus especial expira em'`, `hide_when_expired BOOLEAN DEFAULT FALSE NOT NULL`
+- **Auto-migração:** `backend/app/main.py` (`lifespan`)
+- **Script:** `backend/scripts/20261214_add_offer_countdown_columns.py`

@@ -12,6 +12,7 @@ export default function WebinarPlayer({
   const videoRef = useRef(null);
   const containerRef = useRef(null);
   const [isMuted, setIsMuted] = useState(true);
+  const [volume, setVolume] = useState(1);
   const [isPlaying, setIsPlaying] = useState(false);
   const [audioUnlocked, setAudioUnlocked] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -87,7 +88,10 @@ export default function WebinarPlayer({
     const video = videoRef.current;
     if (!video) return;
 
+    const targetVolume = volume > 0 ? volume : 1;
+    video.volume = targetVolume;
     video.muted = false;
+    setVolume(targetVolume);
     setIsMuted(false);
     setAudioUnlocked(true);
     video.play().then(() => setIsPlaying(true)).catch(() => {});
@@ -99,9 +103,29 @@ export default function WebinarPlayer({
     if (!video) return;
 
     const nextMuted = !isMuted;
+    if (!nextMuted && volume === 0) {
+      video.volume = 1;
+      setVolume(1);
+    }
     video.muted = nextMuted;
     setIsMuted(nextMuted);
     if (!nextMuted) setAudioUnlocked(true);
+  };
+
+  const handleVolumeChange = (e) => {
+    e.stopPropagation();
+    const nextVolume = parseFloat(e.target.value);
+    const video = videoRef.current;
+    setVolume(nextVolume);
+    if (video) {
+      video.volume = nextVolume;
+      const shouldMute = nextVolume === 0;
+      video.muted = shouldMute;
+      setIsMuted(shouldMute);
+      if (!shouldMute) {
+        setAudioUnlocked(true);
+      }
+    }
   };
 
   const toggleFullscreen = (e) => {
@@ -219,15 +243,34 @@ export default function WebinarPlayer({
 
       {/* Barra de Controles Segura */}
       <div className="safe-player-controls" data-testid="safe-player-controls">
-        <button
-          type="button"
-          className="player-control-btn"
-          onClick={toggleMute}
-          title={isMuted ? 'Ativar som' : 'Desativar som'}
-          data-testid="toggle-mute-button"
-        >
-          {isMuted ? <VolumeX size={20} /> : <Volume2 size={20} />}
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <button
+            type="button"
+            className="player-control-btn"
+            onClick={toggleMute}
+            title={isMuted ? 'Ativar som' : 'Desativar som'}
+            data-testid="toggle-mute-button"
+          >
+            {isMuted ? <VolumeX size={20} /> : <Volume2 size={20} />}
+          </button>
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.05"
+            value={isMuted ? 0 : volume}
+            onChange={handleVolumeChange}
+            onClick={(e) => e.stopPropagation()}
+            aria-label="Volume do vídeo"
+            title={`Volume: ${Math.round((isMuted ? 0 : volume) * 100)}%`}
+            data-testid="volume-slider"
+            style={{
+              width: '84px',
+              accentColor: '#6366f1',
+              cursor: 'pointer',
+            }}
+          />
+        </div>
 
         <div className="live-stream-label">
           <span className="live-indicator-bullet" />

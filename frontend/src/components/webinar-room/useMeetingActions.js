@@ -161,6 +161,12 @@ export default function useMeetingActions({
     }
   }, [wsRef, userName]);
 
+  const triggerPanicRedirect = useCallback((targetUrl, reason) => {
+    if (targetUrl && wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: 'panic_redirect', target_url: targetUrl, reason: reason || '' }));
+    }
+  }, [wsRef]);
+
   return {
     sendChatMessage,
     sendAdminChatMessage,
@@ -176,5 +182,6 @@ export default function useMeetingActions({
     endMeetingForAll,
     updateLocalProfile,
     sendMeetReaction,
+    triggerPanicRedirect,
   };
 }

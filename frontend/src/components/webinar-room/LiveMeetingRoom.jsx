@@ -13,6 +13,7 @@ import MeetControlsDock from './MeetControlsDock';
 import MeetRecordingBanner from './MeetRecordingBanner';
 import MeetRecordingSaveModal from './MeetRecordingSaveModal';
 import MeetProfileModal from './MeetProfileModal';
+import MeetPanicModal from './MeetPanicModal';
 import './live-meeting-room.css';
 import './meet-google-theme.css';
 
@@ -40,6 +41,7 @@ export default function LiveMeetingRoom({
   const [isParticipantsModalOpen, setIsParticipantsModalOpen] = useState(false);
   const [isLeaveModalOpen, setIsLeaveModalOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const [isPanicModalOpen, setIsPanicModalOpen] = useState(false);
   const [displayUserName, setDisplayUserName] = useState(userName);
   const [sfuActive, setSfuActive] = useState(false);
   const [localAvatarUrl, setLocalAvatarUrl] = useState(() => {
@@ -56,7 +58,7 @@ export default function LiveMeetingRoom({
 
   const {
     peerId, remotePeers, chatMessages, adminChatMessages, isConnected, isReconnecting, isLocalHandRaised, isLocalSuperAdmin, isLocalAdmin, canShareScreen, localPhone, roomStartedAt,
-    sendChatMessage, sendAdminChatMessage, reactToChatMessage, sendMediaState, updateLocalProfile, syncScreenShareTrack, toggleLocalHandRaised, promotePeerToAdmin, transferSuperAdmin, setPeerScreenSharePermission, endMeetingForAll, muteRemotePeer, requestUnmuteRemotePeer, lowerPeerHand, sendMeetReaction,
+    sendChatMessage, sendAdminChatMessage, reactToChatMessage, sendMediaState, updateLocalProfile, syncScreenShareTrack, toggleLocalHandRaised, promotePeerToAdmin, transferSuperAdmin, setPeerScreenSharePermission, endMeetingForAll, muteRemotePeer, requestUnmuteRemotePeer, lowerPeerHand, sendMeetReaction, triggerPanicRedirect,
   } = useLiveMeetingWebRTC({
     slug, userName: displayUserName, leadId, userPhone, localAvatarUrl, localStream: media.localStream,
     initialIsAdmin: Boolean(isSuperAdmin), disableP2PMedia: sfuActive,
@@ -76,6 +78,13 @@ export default function LiveMeetingRoom({
     onMeetingEndedByHost: (hostName) => { addToast(`A reunião foi encerrada pelo Super Admin (${hostName}).`, 'info'); handleHangup({ endedByHost: true, hostName }); },
     onConnectionError: (errorMsg) => addToast(errorMsg, 'error'),
     onMeetReaction: (data) => pushReaction(data.from_peer, data.emoji),
+    onPanicRedirect: ({ targetUrl, reason }) => {
+      addToast(reason || 'Redirecionando para a sala reserva...', 'info');
+      media.stopAllMediaTracks();
+      if (targetUrl && (targetUrl.startsWith('/live') || /^https?:\/\//i.test(targetUrl))) {
+        window.location.assign(targetUrl);
+      }
+    },
   });
 
   const { livekitActive, livekitRemoteStreams, livekitSpeakingPeers, syncLiveKitScreenTrack } = useLiveKitMedia({ slug, peerId, userName: displayUserName, localStream: media.localStream });
@@ -159,6 +168,7 @@ export default function LiveMeetingRoom({
         onToggleHandRaise={() => { const next = toggleLocalHandRaised(); addToast(next ? '✋ Você levantou a mão para falar.' : 'Você abaixou a mão.', 'info'); }}
         hasRaisedHandsAnywhere={hasRaisedHandsAnywhere} totalParticipants={totalParticipants} canViewParticipants={isEffectiveAdmin}
         onOpenParticipantsModal={() => setIsParticipantsModalOpen(true)} onOpenProfileModal={() => setIsProfileModalOpen(true)}
+        onOpenPanicModal={() => setIsPanicModalOpen(true)}
         isChatOpen={isChatOpen} onToggleChat={onToggleChat}
         onSendReaction={(emoji) => { pushReaction(peerId, emoji); sendMeetReaction(emoji); }}
         onLeave={() => (isLocalSuperAdmin ? setIsLeaveModalOpen(true) : handleHangup())}
@@ -207,6 +217,15 @@ export default function LiveMeetingRoom({
           updateLocalProfile({ name: nextName, phone: nextPhone, avatarUrl: nextAvatar });
           setIsProfileModalOpen(false);
           addToast('✅ Suas informações foram atualizadas!', 'success');
+        }}
+      />
+      <MeetPanicModal
+        isOpen={isPanicModalOpen}
+        slug={slug}
+        onClose={() => setIsPanicModalOpen(false)}
+        onTriggerPanic={({ targetUrl, reason }) => {
+          setIsPanicModalOpen(false);
+          triggerPanicRedirect(targetUrl, reason);
         }}
       />
     </div>

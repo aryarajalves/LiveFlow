@@ -22,11 +22,11 @@ from app.schemas.webinar import (
     ChatMessageCreate,
     ChatMessageOut,
     PresignedUploadRequest,
-    PresignedUploadResponse,
     AttendeeCreate,
     AttendeeOut,
     PaginatedAttendeesResponse,
     PublicAudienceChatCreate,
+    ModeratorLiveReplyRequest,
     WebinarLandingInfo,
 )
 from app.services.webinar_service import (
@@ -35,8 +35,14 @@ from app.services.webinar_service import (
     generate_b2_video_upload_url,
     delete_b2_video_object,
     is_b2_configured,
+    get_grouped_attendees_paginated,
 )
 from app.services.livekit_service import is_livekit_configured, create_livekit_token
+from app.api.v1.endpoints.webinars_ai import router as webinars_ai_router
+from app.api.v1.endpoints.webinars_chat import router as webinars_chat_router
+from app.api.v1.endpoints.webinars_retention import router as webinars_retention_router
+from app.api.v1.endpoints.webinars_uploads import router as webinars_uploads_router
+from app.api.v1.endpoints.webinars_engagement import router as webinars_engagement_router
 from app.services.meeting_signaling_service import meeting_signaling
 from app.services.meet_chat_service import (
     save_meet_chat_message,
@@ -46,6 +52,8 @@ from app.services.meet_chat_service import (
     get_meet_chat_history_for_webinar,
     get_meet_chat_history_paginated,
     clear_meet_chat_history_for_webinar,
+    serialize_meet_chat_message,
+    get_live_moderator_replies,
 )
 
 router = APIRouter(prefix="/webinars", tags=["Webinars"])
@@ -95,8 +103,14 @@ def create_webinar(
         video_s3_key=payload.video_s3_key,
         logo_url=payload.logo_url,
         landing_page_config=payload.landing_page_config,
+        retention_pins=payload.retention_pins,
         duration_seconds=payload.duration_seconds,
         base_viewers=payload.base_viewers,
+        peak_viewers=payload.peak_viewers,
+        peak_minute=payload.peak_minute,
+        replay_enabled=bool(payload.replay_enabled),
+        replay_expires_at=payload.replay_expires_at,
+        engagement_config=payload.engagement_config,
         status=payload.status,
     )
     db.add(webinar)
@@ -126,7 +140,11 @@ def create_webinar(
             button_text=payload.offer.button_text,
             checkout_url=payload.offer.checkout_url,
             countdown_seconds=payload.offer.countdown_seconds,
+            countdown_label=payload.offer.countdown_label or "Bônus especial expira em",
+            hide_when_expired=bool(payload.offer.hide_when_expired),
             initial_spots=payload.offer.initial_spots,
+            support_whatsapp_number=payload.offer.support_whatsapp_number,
+            support_whatsapp_message=payload.offer.support_whatsapp_message,
         )
         db.add(offer_obj)
 
@@ -175,10 +193,12 @@ def update_webinar(
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Slug já em uso.")
         webinar.slug = payload.slug
 
-    for field in ["title", "transmission_type", "meet_url", "schedule_type", "video_url", "video_s3_key", "logo_url", "landing_page_config", "duration_seconds", "base_viewers", "status"]:
+    for field in ["title", "transmission_type", "meet_url", "schedule_type", "video_url", "video_s3_key", "logo_url", "landing_page_config", "retention_pins", "duration_seconds", "base_viewers", "peak_viewers", "peak_minute", "replay_enabled", "replay_expires_at", "engagement_config", "status"]:
         val = getattr(payload, field, None)
         if val is not None:
             setattr(webinar, field, val)
+    if payload.retention_pins is not None:
+        flag_modified(webinar, "retention_pins")
 
     # Atualiza mensagens se informadas
     if payload.chat_messages is not None:
@@ -205,7 +225,11 @@ def update_webinar(
             button_text=payload.offer.button_text,
             checkout_url=payload.offer.checkout_url,
             countdown_seconds=payload.offer.countdown_seconds,
+            countdown_label=payload.offer.countdown_label or "Bônus especial expira em",
+            hide_when_expired=bool(payload.offer.hide_when_expired),
             initial_spots=payload.offer.initial_spots,
+            support_whatsapp_number=payload.offer.support_whatsapp_number,
+            support_whatsapp_message=payload.offer.support_whatsapp_message,
         ))
 
     db.commit()
@@ -234,31 +258,11 @@ def delete_webinar(
     return None
 
 
-@router.post("/upload-url", response_model=PresignedUploadResponse)
-def get_video_upload_url(
-    payload: PresignedUploadRequest,
-    current_user: User = Depends(get_current_user),
-):
-    """
-    Gera URL pré-assinada do Backblaze B2 para upload direto de vídeo pelo navegador.
-    Garante que nenhum byte trafegue ou seja salvo no disco rígido do servidor.
-    """
-    logger.info(f"Produtor {current_user.email} solicitou URL de upload para: {payload.filename}")
-    try:
-        url_data = generate_b2_video_upload_url(payload.filename, payload.content_type)
-        return url_data
-    except ValueError as e:
-        logger.warning(f"Backblaze B2 não configurado: {e}")
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(e),
-        )
-    except Exception as e:
-        logger.error(f"Erro ao gerar URL do Backblaze B2: {e}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Não foi possível gerar a URL de upload para o Backblaze B2.",
-        )
+router.include_router(webinars_ai_router)
+router.include_router(webinars_chat_router)
+router.include_router(webinars_retention_router)
+router.include_router(webinars_uploads_router)
+router.include_router(webinars_engagement_router)
 
 
 @router.get("/{webinar_id}/attendees", response_model=PaginatedAttendeesResponse)
@@ -282,33 +286,12 @@ def list_webinar_attendees(
     if current_user.role != "superadmin" and webinar.user_id != current_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Acesso não autorizado a este webinar.")
 
-    query = db.query(WebinarAttendee).filter(WebinarAttendee.webinar_id == webinar.id)
-    if search and search.strip():
-        term = f"%{search.strip()}%"
-        query = query.filter(
-            or_(
-                WebinarAttendee.name.ilike(term),
-                WebinarAttendee.phone.ilike(term),
-                WebinarAttendee.email.ilike(term),
-                WebinarAttendee.utm_source.ilike(term),
-            )
-        )
-
-    total = query.count()
-    total_pages = max(1, math.ceil(total / limit)) if total else 1
-    offset = (page - 1) * limit
-    items = (
-        query.order_by(WebinarAttendee.created_at.desc(), WebinarAttendee.id.desc())
-        .offset(offset)
-        .limit(limit)
-        .all()
-    )
-    return PaginatedAttendeesResponse(
-        items=items,
-        total=total,
+    return get_grouped_attendees_paginated(
+        db=db,
+        webinar_id=webinar.id,
         page=page,
         limit=limit,
-        total_pages=total_pages,
+        search=search,
     )
 
 
@@ -405,12 +388,82 @@ def capture_public_audience_chat_message(
             "user_name": payload.author_name.strip(),
             "phone": (payload.author_phone or "").strip(),
             "text": payload.text.strip(),
+            "video_offset_seconds": payload.video_offset_seconds,
         },
         default_phone=(payload.author_phone or "").strip(),
     )
     if not saved:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Webinar não encontrado.")
     return {"status": "ok", "id": saved.message_uid}
+
+
+@router.post("/{webinar_id}/moderator-reply")
+def send_moderator_live_reply(
+    webinar_id: int,
+    payload: ModeratorLiveReplyRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Permite ao moderador responder pelo painel aos comentários reais da live simulada."""
+    webinar = db.query(Webinar).filter(Webinar.id == webinar_id).first()
+    if not webinar:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Webinar não encontrado.")
+    if current_user.role != "superadmin" and webinar.user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Acesso não autorizado a este webinar.")
+
+    saved = save_meet_chat_message(
+        db=db,
+        slug=webinar.slug,
+        payload={
+            "type": "chat_message",
+            "user_name": payload.author_name.strip(),
+            "phone": "",
+            "text": payload.text.strip(),
+            "parent_id": payload.parent_uid,
+            "video_offset_seconds": payload.video_offset_seconds,
+            "is_moderator": True,
+        },
+    )
+    if not saved:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Falha ao salvar resposta do moderador.")
+
+    script_msg_data = None
+    if payload.save_to_script:
+        script_offset = payload.video_offset_seconds if payload.video_offset_seconds is not None else 15
+        script_msg = WebinarChatMessage(
+            webinar_id=webinar.id,
+            offset_seconds=script_offset,
+            author_name=payload.author_name.strip(),
+            message_text=payload.text.strip(),
+            is_moderator=True,
+        )
+        db.add(script_msg)
+        db.commit()
+        db.refresh(script_msg)
+        script_msg_data = {
+            "id": f"db-sc-{script_msg.id}",
+            "offset": script_msg.offset_seconds,
+            "author": script_msg.author_name,
+            "text": script_msg.message_text,
+            "isModerator": True,
+        }
+
+    return {
+        "status": "ok",
+        "message": serialize_meet_chat_message(saved),
+        "saved_to_script": bool(payload.save_to_script),
+        "script_message": script_msg_data,
+    }
+
+
+@router.get("/public/{slug}/moderator-replies")
+def list_public_moderator_replies(
+    slug: str,
+    since_ms: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+):
+    """Retorna respostas de moderadores enviadas após since_ms para exibição ao vivo na live gravada."""
+    return {"items": get_live_moderator_replies(db, slug, since_ms)}
 
 
 @router.post("/public/{slug}/recording-upload-url")
@@ -831,6 +884,20 @@ async def live_meeting_signaling_ws(
                 closed = await meeting_signaling.close_room_by_host(slug, peer_id)
                 if closed:
                     break
+                continue
+            if msg_type == "panic_redirect":
+                if meeting_signaling.is_peer_moderator(slug, peer_id):
+                    raw_target = str(data.get("target_url") or "").strip()
+                    if raw_target.startswith("/live") or raw_target.startswith("https://") or raw_target.startswith("http://"):
+                        await meeting_signaling.broadcast(
+                            slug,
+                            {
+                                "type": "panic_redirect",
+                                "target_url": raw_target[:500],
+                                "reason": str(data.get("reason") or "Redirecionamento de emergência pelo apresentador.")[:240],
+                                "triggered_by": user_name,
+                            },
+                        )
                 continue
             to_peer = data.get("to_peer")
 

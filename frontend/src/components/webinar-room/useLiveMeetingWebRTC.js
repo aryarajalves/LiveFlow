@@ -23,6 +23,7 @@ export default function useLiveMeetingWebRTC({
   onScreenSharePermissionChanged,
   onConnectionError,
   onMeetReaction,
+  onPanicRedirect,
   disableP2PMedia = false,
 }) {
   const [remotePeers, setRemotePeers] = useState([]);
@@ -225,6 +226,8 @@ export default function useLiveMeetingWebRTC({
           setRemotePeers([]);
           if (wsRef.current) { wsRef.current.close(); wsRef.current = null; }
           if (onMeetingEndedByHost) onMeetingEndedByHost(data.host_name || 'Super Admin');
+        } else if (data.type === 'panic_redirect') {
+          if (onPanicRedirect && data.target_url) onPanicRedirect({ targetUrl: data.target_url, reason: data.reason, triggeredBy: data.triggered_by });
         } else if (data.type === 'moderator_mute') {
           if (data.target_peer === peerId || !data.target_peer) { if (onModeratorMute) onModeratorMute(data.moderator_name || 'Administrador'); }
           else setRemotePeers((prev) => prev.map((p) => (p.id === data.target_peer ? { ...p, micOn: false, isMuted: true } : p)));

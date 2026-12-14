@@ -251,35 +251,8 @@ export default function WebinarLandingPage({
 
   return (
     <div className="webinar-landing-page" data-testid="webinar-landing-page">
-      {/* Background Decorativo Neon */}
+      {/* Background Decorativo */}
       <div className="landing-ambient-glow" />
-
-      {onBack && (
-        <div style={{ position: 'fixed', top: '16px', left: '16px', zIndex: 100 }}>
-          <button
-            type="button"
-            onClick={onBack}
-            data-testid="landing-back-btn"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              background: 'rgba(15, 23, 42, 0.85)',
-              border: '1px solid rgba(255, 255, 255, 0.15)',
-              color: '#f1f5f9',
-              padding: '8px 14px',
-              borderRadius: '8px',
-              cursor: 'pointer',
-              fontSize: '13px',
-              fontWeight: 500,
-              backdropFilter: 'blur(8px)',
-            }}
-          >
-            <ArrowLeft size={16} />
-            <span>Voltar ao Painel</span>
-          </button>
-        </div>
-      )}
 
       {/* Hero Principal */}
       <main className="landing-main-container">
@@ -310,7 +283,7 @@ export default function WebinarLandingPage({
             </p>
 
             {/* Preview estilo Google Meet com Câmera, Microfone e Fone */}
-            <MeetPreJoinPreview userName={formData.name} />
+            <MeetPreJoinPreview userName={formData.name} isRecordedLive={true} />
 
             {/* Benefícios Rápidos */}
             <div className="landing-benefits-list">

@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ArrowLeft, PhoneOff } from 'lucide-react';
+import { ArrowLeft, PhoneOff, MessageSquare, MessageCircle } from 'lucide-react';
 import WebinarPlayer from './WebinarPlayer';
 import WebinarViewersCounter from './WebinarViewersCounter';
 import WebinarChat from './WebinarChat';
 import WebinarOfferCard from './WebinarOfferCard';
+import WebinarEngagementOverlay from './WebinarEngagementOverlay';
 import LiveMeetingRoom from './LiveMeetingRoom';
 import './webinar-room.css';
 
@@ -43,8 +44,8 @@ export default function WebinarRoom({
   transmissionType = 'recorded',
   logoUrl = '',
   initialTime = 0,
-  scriptedMessages = DEMO_SCRIPTED_MESSAGES,
-  offer = DEMO_OFFER,
+  scriptedMessages,
+  offer,
   userName = 'Participante Convidado',
   leadId = '',
   userPhone = '',
@@ -58,10 +59,13 @@ export default function WebinarRoom({
   const [endedByHostInfo, setEndedByHostInfo] = useState(null);
   const [liveMeetingChatMessages, setLiveMeetingChatMessages] = useState([]);
   const [liveMeetingAdminChatMessages, setLiveMeetingAdminChatMessages] = useState([]);
+  const [liveModeratorMessages, setLiveModeratorMessages] = useState([]);
   const [canAccessAdminChat, setCanAccessAdminChat] = useState(Boolean(isSuperAdmin));
   const liveMeetingChatSenderRef = useRef(null);
   const liveMeetingAdminChatSenderRef = useRef(null);
   const liveMeetingChatReactorRef = useRef(null);
+  const moderatorSinceMsRef = useRef(Date.now() - 5000);
+  const currentTimeRef = useRef(initialTime || 0);
   const [liveData, setLiveData] = useState({
     title,
     ownerId: null,
@@ -69,9 +73,10 @@ export default function WebinarRoom({
     transmissionType,
     logoUrl,
     initialTime,
-    currentViewers: 412,
-    scriptedMessages,
-    offer,
+    currentViewers: 25,
+    audience: { initial: 25, peak: 412, peakMinute: 15, totalDuration: 2700, offerTrigger: null },
+    scriptedMessages: scriptedMessages !== undefined ? scriptedMessages : (slug ? [] : DEMO_SCRIPTED_MESSAGES),
+    offer: offer !== undefined ? offer : (slug ? null : DEMO_OFFER),
   });
 
   // Atualiza os dados locais se as propriedades externas mudarem
@@ -83,8 +88,8 @@ export default function WebinarRoom({
       transmissionType: transmissionType || prev.transmissionType,
       logoUrl: logoUrl || prev.logoUrl,
       initialTime: initialTime !== undefined ? initialTime : prev.initialTime,
-      scriptedMessages: scriptedMessages || prev.scriptedMessages,
-      offer: offer || prev.offer,
+      scriptedMessages: scriptedMessages !== undefined ? scriptedMessages : prev.scriptedMessages,
+      offer: offer !== undefined ? offer : prev.offer,
     }));
   }, [title, videoUrl, transmissionType, logoUrl, initialTime, scriptedMessages, offer]);
 
@@ -100,6 +105,19 @@ export default function WebinarRoom({
           const sync = await res.json();
           if (!isMounted) return;
 
+          const rawScripted = Array.isArray(sync.scripted_messages)
+            ? sync.scripted_messages
+            : (Array.isArray(sync.past_messages) ? sync.past_messages : null);
+          const mappedScripted = rawScripted
+            ? rawScripted.map((m) => ({
+                id: `db-sc-${m.id}`,
+                offset: Number(m.offset_seconds || 0),
+                author: m.author_name || 'Participante',
+                text: m.message_text || '',
+                isModerator: Boolean(m.is_moderator),
+              }))
+            : null;
+
           setLiveData((prev) => ({
             ...prev,
             title: sync.title || prev.title,
@@ -109,6 +127,9 @@ export default function WebinarRoom({
             logoUrl: sync.logo_url || prev.logoUrl,
             initialTime: sync.current_time || 0,
             currentViewers: sync.current_viewers || prev.currentViewers,
+            audience: { initial: sync.initial_viewers ?? 25, peak: sync.peak_viewers ?? 350, peakMinute: sync.peak_minute ?? 15, totalDuration: sync.total_duration ?? 2700, offerTrigger: sync.offer_trigger_seconds ?? null },
+            engagementConfig: sync.engagement_config || null,
+            scriptedMessages: mappedScripted !== null ? mappedScripted : prev.scriptedMessages,
             offer: sync.active_offer
               ? {
                   triggerTime: sync.active_offer.trigger_seconds,
@@ -119,11 +140,14 @@ export default function WebinarRoom({
                   buttonText: sync.active_offer.button_text,
                   checkoutUrl: sync.active_offer.checkout_url,
                   durationSeconds: sync.active_offer.countdown_seconds,
-                  initialSpots: sync.active_offer.initial_spots,
+                  initialSpots: sync.active_offer.initial_spots, countdownLabel: sync.active_offer.countdown_label, hideWhenExpired: Boolean(sync.active_offer.hide_when_expired),
+                  supportWhatsappNumber: sync.active_offer.support_whatsapp_number || '',
+                  supportWhatsappMessage: sync.active_offer.support_whatsapp_message || '',
                 }
-              : prev.offer,
+              : null,
           }));
           setCurrentTime(sync.current_time || 0);
+          currentTimeRef.current = sync.current_time || 0;
         }
       } catch {
         // Fallback silencioso para dados locais
@@ -138,6 +162,22 @@ export default function WebinarRoom({
 
   const handleTimeUpdate = (seconds) => {
     setCurrentTime(seconds);
+    currentTimeRef.current = seconds;
+  };
+
+  const sendProgressEvent = (extra = {}) => {
+    const targetSlug = liveData?.slug || slug;
+    const numericLeadId = Number(leadId);
+    if (isLiveMeeting || !targetSlug || !numericLeadId || Number.isNaN(numericLeadId)) return;
+    fetch(`/api/v1/webinars/public/${targetSlug}/attendee-progress`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        lead_id: numericLeadId,
+        watch_time_seconds: Math.max(0, Math.floor(currentTimeRef.current || 0)),
+        ...extra,
+      }),
+    }).catch(() => {});
   };
 
   const handleLeaveMeeting = (leaveInfo = {}) => {
@@ -156,6 +196,44 @@ export default function WebinarRoom({
     liveData.transmissionType === 'live_meeting' ||
     liveData.transmissionType === 'google_meet' ||
     (!liveData.videoUrl && !videoUrl);
+
+  // Polling leve de respostas ao vivo de moderadores para transmissões gravadas
+  useEffect(() => {
+    if (isLiveMeeting || !slug) return undefined;
+    let isMounted = true;
+    const pollModeratorReplies = async () => {
+      try {
+        const res = await fetch(`/api/v1/webinars/public/${slug}/moderator-replies?since_ms=${moderatorSinceMsRef.current}`);
+        if (!res.ok || !isMounted) return;
+        const data = await res.json().catch(() => ({}));
+        const items = Array.isArray(data?.items) ? data.items : [];
+        if (items.length === 0) return;
+        const maxTs = items.reduce((acc, item) => Math.max(acc, Number(item.timestamp || 0)), moderatorSinceMsRef.current);
+        moderatorSinceMsRef.current = maxTs;
+        setLiveModeratorMessages((prev) => {
+          const existingIds = new Set(prev.map((m) => m.id));
+          const fresh = items.filter((m) => !existingIds.has(m.id));
+          return fresh.length > 0 ? [...prev, ...fresh] : prev;
+        });
+      } catch {
+        // Silencioso para não interromper a transmissão
+      }
+    };
+    const interval = setInterval(pollModeratorReplies, 4000);
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
+  }, [isLiveMeeting, slug]);
+
+  // Heartbeat silencioso de retenção (watch_time_seconds) a cada 15s na live gravada
+  useEffect(() => {
+    if (isLiveMeeting || !slug || !leadId || String(leadId).startsWith('lead-')) return undefined;
+    const hb = setInterval(() => {
+      sendProgressEvent();
+    }, 15000);
+    return () => clearInterval(hb);
+  }, [isLiveMeeting, slug, leadId]);
 
   if (hasLeftMeeting) {
     return (
@@ -267,8 +345,32 @@ export default function WebinarRoom({
             )}
             <h1 className="webinar-title-text" title={liveData.title}>{liveData.title}</h1>
           </div>
-          <div className="webinar-header-right">
-            <WebinarViewersCounter baseCount={liveData.currentViewers} isActive={true} />
+          <div className="webinar-header-right" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            {!isChatOpen && (
+              <button
+                type="button"
+                onClick={() => setIsChatOpen(true)}
+                data-testid="btn-reopen-chat"
+                title="Abrir aba de comentários"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '7px 12px',
+                  borderRadius: '999px',
+                  border: '1px solid rgba(99, 102, 241, 0.45)',
+                  background: 'rgba(79, 70, 229, 0.2)',
+                  color: '#e0e7ff',
+                  fontSize: '12.5px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                <MessageSquare size={15} />
+                <span>Abrir Chat</span>
+              </button>
+            )}
+            <WebinarViewersCounter baseCount={liveData.currentViewers} audience={liveData.audience} currentTime={currentTime} isActive={true} />
           </div>
         </header>
       )}
@@ -313,13 +415,47 @@ export default function WebinarRoom({
                 initialTime={liveData.initialTime}
                 onTimeUpdate={handleTimeUpdate}
               />
+              <WebinarEngagementOverlay slug={slug} engagementConfig={liveData.engagementConfig} currentTime={currentTime} userName={userName} scriptedMessages={liveData.scriptedMessages} />
             </div>
           )}
 
           {/* Oferta surge abaixo do vídeo apenas em transmissões gravadas/evergreen */}
           {!isLiveMeeting && (
             <div className="webinar-offer-slot">
-              <WebinarOfferCard offer={liveData.offer} currentTime={currentTime} />
+              <WebinarOfferCard
+                offer={liveData.offer}
+                currentTime={currentTime}
+                onOfferClick={() => sendProgressEvent({ clicked_offer: true })}
+              />
+              {liveData.offer?.supportWhatsappNumber && currentTime >= (liveData.offer?.triggerTime || 0) && (
+                <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '10px' }}>
+                  <a
+                    href={`https://wa.me/${String(liveData.offer.supportWhatsappNumber).replace(/\D/g, '')}?text=${encodeURIComponent(
+                      liveData.offer.supportWhatsappMessage || 'Olá! Estou assistindo à live e tenho uma dúvida sobre a oferta.'
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="btn-discrete-whatsapp-support"
+                    onClick={() => sendProgressEvent({ clicked_support_whatsapp: true })}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '7px',
+                      padding: '8px 14px',
+                      borderRadius: '999px',
+                      border: '1px solid rgba(16, 185, 129, 0.35)',
+                      background: 'rgba(16, 185, 129, 0.12)',
+                      color: '#6ee7b7',
+                      fontSize: '12.5px',
+                      fontWeight: 600,
+                      textDecoration: 'none',
+                    }}
+                  >
+                    <MessageCircle size={15} />
+                    <span>Dúvidas? Falar com o Suporte no WhatsApp</span>
+                  </a>
+                </div>
+              )}
             </div>
           )}
         </section>
@@ -330,22 +466,29 @@ export default function WebinarRoom({
             <WebinarChat
               currentTime={currentTime}
               scriptedMessages={isLiveMeeting ? [] : liveData.scriptedMessages}
+              liveModeratorMessages={isLiveMeeting ? [] : liveModeratorMessages}
               userName={userName}
               chatTitle={isLiveMeeting ? 'Chat da Reunião' : 'Chat da Transmissão'}
               isLiveMeeting={isLiveMeeting}
               externalMessages={liveMeetingChatMessages}
-              onSendExternalMessage={(text, parentId) => liveMeetingChatSenderRef.current?.(text, parentId)}
+              onSendExternalMessage={isLiveMeeting ? (text, parentId) => liveMeetingChatSenderRef.current?.(text, parentId) : undefined}
               canAccessAdminChat={canAccessAdminChat}
               adminMessages={liveMeetingAdminChatMessages}
               onSendAdminMessage={(text, parentId) => liveMeetingAdminChatSenderRef.current?.(text, parentId)}
               onReactMessage={(msgId, emoji, isAdmin) => liveMeetingChatReactorRef.current?.(msgId, emoji, isAdmin)}
               onToggleCollapse={() => setIsChatOpen(false)}
-              onRecordedUserMessage={(text) => {
-                if (!liveData?.slug) return;
-                fetch(`/api/v1/webinars/public/${liveData.slug}/chat-messages`, {
+              onRecordedUserMessage={(text, videoSec) => {
+                const targetSlug = liveData?.slug || slug;
+                if (!targetSlug) return;
+                fetch(`/api/v1/webinars/public/${targetSlug}/chat-messages`, {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ author_name: userName, author_phone: userPhone, text }),
+                  body: JSON.stringify({
+                    author_name: userName,
+                    author_phone: userPhone,
+                    text,
+                    video_offset_seconds: Math.max(0, Math.floor(videoSec ?? currentTime ?? 0)),
+                  }),
                 }).catch(() => {});
               }}
             />

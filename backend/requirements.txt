@@ -10,7 +10,8 @@ python-dotenv>=1.0.0
 passlib[bcrypt]>=1.7.4
 bcrypt>=4.0.1
 argon2-cffi>=23.1.0
-python-jose[cryptography]>=3.3.0
+# Geração e validação segura de tokens JWT (sem dependência de ecdsa)
+PyJWT[crypto]>=2.10.1
 pytest>=8.0.0
 pytest-asyncio>=0.23.0
 httpx>=0.27.0
@@ -21,3 +22,5 @@ apscheduler==3.10.4
 # Suporte a upload de arquivos multipart/form-data no FastAPI
 python-multipart>=0.0.31
 
+# Cliente oficial da OpenAI (Transcrição Whisper e geração de roteiro de chat)
+openai>=1.55.0

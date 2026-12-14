@@ -9,8 +9,8 @@ Plataforma de webinars perpétuos e lives simuladas (Evergreen & Just-in-Time), 
 
 ## ✨ Principais Funcionalidades
 
-- 🔴 **Lives Simuladas & Evergreen (LiveFlow)**: Reprodução de lives gravadas com sincronização temporal via servidor, chat dinâmico simulado, contador de audiência e ofertas temporizadas.
-- 📹 **Reuniões ao Vivo Integradas (LiveFlow Meet)**: Videoconferência ao vivo ponto-a-ponto/malha com WebRTC, suporte a múltiplos participantes, moderação de administradores, levantamento de mãos com fila de espera, controle centralizado de microfones, supressor de ruído inteligente por inteligência acústica e encerramento seguro com fechamento de aba do navegador.
+- 🔴 **Lives Simuladas & Evergreen (LiveFlow)**: Reprodução de lives gravadas com sincronização temporal via servidor, curva realista de audiência (inicial, pico por minuto e queda suave), chat dinâmico simulado com IA (transcrição Whisper + roteiro + etapas de retenção + chuva de palmas com nomes), **Retenção & Funil**, **Sala de Replay** com expiração, **Engajamento Interativo** (enquetes, handouts, reações flutuantes), **Agrupamento de Leads** e ofertas temporizadas com cronômetro regressivo.
+- 📹 **Reuniões ao Vivo Integradas (LiveFlow Meet)**: Videoconferência ao vivo ponto-a-ponto/malha com WebRTC e LiveKit SFU, suporte a múltiplos participantes, moderação de administradores, levantamento de mãos com fila de espera, controle centralizado de microfones, supressor de ruído inteligente por inteligência acústica, **Botão de Pânico** e encerramento seguro com fechamento de aba do navegador.
 - 🔐 **Sessão Única por Conta de Usuário**: Restrição estrita a 1 usuário logado por conta simultaneamente. Ao efetuar login em novo dispositivo, a sessão anterior é invalidada em tempo real com notificação de segurança e logout imediato.
 - 👥 **Gestão de Usuários e Convites**:
   - **Criação Manual Direta de Contas:** Criação direta de contas pelo Super Admin sem necessidade de link de convite, com checklist visual em tempo real de requisitos de senha forte e proteção contra preenchimento automático indevido do navegador;

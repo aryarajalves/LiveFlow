@@ -76,6 +76,7 @@ const formatBrasiliaDateBadge = (ts) => {
 export default function WebinarChat({
   currentTime = 0,
   scriptedMessages = EMPTY_LIST,
+  liveModeratorMessages = EMPTY_LIST,
   userName = 'Participante',
   chatTitle = 'Chat da Transmissão',
   isLiveMeeting = false,
@@ -170,12 +171,24 @@ export default function WebinarChat({
     const pastScripted = scriptedMessages.filter((msg) => msg.offset <= currentTime);
 
     setMessages((prev) => {
-      if (prev.length === 0 && pastScripted.length === 0) return prev;
+      const modMapped = (liveModeratorMessages || []).map((m) => {
+        const existing = prev.find((p) => p.id === `live-mod-${m.id}`);
+        return existing || {
+          id: `live-mod-${m.id}`,
+          parentId: null,
+          offset: currentTime,
+          author: m.authorName || 'Equipe de Suporte',
+          text: m.text,
+          isModerator: true,
+        };
+      });
+      if (prev.length === 0 && pastScripted.length === 0 && modMapped.length === 0) return prev;
       const scriptIds = new Set(pastScripted.map((m) => m.id));
-      const filteredPrev = prev.filter((m) => !scriptIds.has(m.id) && m.isUser);
-      return [...pastScripted, ...filteredPrev].sort((a, b) => a.offset - b.offset);
+      const modIds = new Set(modMapped.map((m) => m.id));
+      const filteredPrev = prev.filter((m) => !scriptIds.has(m.id) && !modIds.has(m.id) && m.isUser);
+      return [...pastScripted, ...filteredPrev, ...modMapped].sort((a, b) => a.offset - b.offset);
     });
-  }, [currentTime, scriptedMessages, isLiveMeeting]);
+  }, [currentTime, scriptedMessages, liveModeratorMessages, isLiveMeeting]);
 
   useEffect(() => {
     if (!userScrolledUp && chatListRef.current) {
@@ -203,7 +216,7 @@ export default function WebinarChat({
       onSendAdminMessage(text.trim(), parentId);
       return;
     }
-    if (onSendExternalMessage) {
+    if (isLiveMeeting && onSendExternalMessage) {
       onSendExternalMessage(text.trim(), parentId);
       return;
     }
@@ -220,11 +233,15 @@ export default function WebinarChat({
         author: userName,
         text: text.trim(),
         isUser: true,
-        shortTime: formatBrasiliaShortTime(now),
-        shortDateTime: formatBrasiliaShortDateTime(now),
-        dateKey: formatBrasiliaDateKey(now),
-        dateBadge: formatBrasiliaDateBadge(now),
-        fullDateTime: formatBrasiliaFullDateTime(now),
+        ...(isLiveMeeting
+          ? {
+              shortTime: formatBrasiliaShortTime(now),
+              shortDateTime: formatBrasiliaShortDateTime(now),
+              dateKey: formatBrasiliaDateKey(now),
+              dateBadge: formatBrasiliaDateBadge(now),
+              fullDateTime: formatBrasiliaFullDateTime(now),
+            }
+          : {}),
       },
     ]);
   };
@@ -302,7 +319,7 @@ export default function WebinarChat({
           rootMessages.map((msg, idx) => {
             const replies = getRepliesFor(msg.id);
             const prevDateKey = idx > 0 ? rootMessages[idx - 1].dateKey : '';
-            const showDateDivider = Boolean(msg.dateKey && msg.dateKey !== prevDateKey);
+            const showDateDivider = Boolean(isLiveMeeting && msg.dateKey && msg.dateKey !== prevDateKey);
             return (
               <React.Fragment key={msg.id}>
                 {showDateDivider && (
@@ -311,7 +328,7 @@ export default function WebinarChat({
                   </div>
                 )}
               <div
-                className={`chat-message-item ${msg.isUser ? 'chat-message-user' : ''} ${
+                className={`chat-message-item ${isLiveMeeting && msg.isUser ? 'chat-message-user' : ''} ${
                   msg.isModerator ? 'chat-message-moderator' : ''
                 }`}
                 data-testid={`chat-message-${msg.id}`}
@@ -324,8 +341,8 @@ export default function WebinarChat({
                       <ShieldCheck size={12} /> Moderador
                     </span>
                   )}
-                  {msg.isUser && <span className="user-self-badge">Você</span>}
-                  {(msg.shortDateTime || msg.shortTime) && (
+                  {isLiveMeeting && msg.isUser && <span className="user-self-badge">Você</span>}
+                  {isLiveMeeting && (msg.shortDateTime || msg.shortTime) && (
                     <span
                       className="chat-message-time"
                       title={msg.fullDateTime}

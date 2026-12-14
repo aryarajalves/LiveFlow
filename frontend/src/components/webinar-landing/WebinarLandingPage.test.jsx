@@ -299,12 +299,11 @@ describe('WebinarLandingPage (Página de Inscrição & Captura de Leads)', () =>
     fireEvent.change(screen.getByTestId('input-attendee-name'), { target: { value: 'João Silva' } });
     expect(screen.getByTestId('meet-avatar-circle')).toHaveTextContent('JS');
 
-    // Alternar microfone (mutar e desmutar)
+    // Em live gravada, microfone permanece desligado e exibe toast amigável ao clicar
     const micBtn = screen.getByTestId('btn-toggle-mic');
     fireEvent.click(micBtn);
-    expect(screen.getByText(/Microfone ligado/i)).toBeInTheDocument();
-    fireEvent.click(micBtn);
     expect(screen.getByText(/Microfone desligado/i)).toBeInTheDocument();
+    expect(screen.getByText(/microfone fica desligado/i)).toBeInTheDocument();
 
     // Alternar fone de ouvido (mutar e desmutar)
     const phoneBtn = screen.getByTestId('btn-toggle-headphone');
@@ -313,23 +312,18 @@ describe('WebinarLandingPage (Página de Inscrição & Captura de Leads)', () =>
     fireEvent.click(phoneBtn);
     expect(screen.getByText(/Fone de ouvido ativado/i)).toBeInTheDocument();
 
-    // Alternar câmera (ligar e desligar)
+    // Em live gravada, câmera permanece desligada e exibe toast amigável ao clicar
     const cameraBtn = screen.getByTestId('btn-toggle-camera');
     fireEvent.click(cameraBtn);
-    fireEvent.click(cameraBtn);
     expect(screen.getByText(/A câmera está desligada/i)).toBeInTheDocument();
+    expect(screen.getByText(/câmera fica desligada/i)).toBeInTheDocument();
   });
 
-  it('deve exibir botão de voltar ao painel quando onBack for fornecido e dispará-lo ao clicar', () => {
+  it('não deve exibir botão de voltar ao painel mesmo quando onBack for fornecido', () => {
     const handleBackMock = vi.fn();
     renderWithToast(<WebinarLandingPage slug="vendas-automaticas" onBack={handleBackMock} />);
 
-    const backBtn = screen.getByTestId('landing-back-btn');
-    expect(backBtn).toBeInTheDocument();
-    expect(backBtn).toHaveTextContent(/Voltar ao Painel/i);
-
-    fireEvent.click(backBtn);
-    expect(handleBackMock).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('landing-back-btn')).not.toBeInTheDocument();
   });
 
   describe('MeetPreJoinScreen (Tela Clean estilo Google Meet para Live ao Vivo)', () => {

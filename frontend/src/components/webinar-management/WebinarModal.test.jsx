@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import WebinarModal from './WebinarModal';
 import { ToastProvider } from '../../context/ToastContext';
@@ -15,7 +15,7 @@ describe('WebinarModal Component', () => {
     status: 'active',
   };
 
-  it('deve alternar entre todas as abas, incluindo a aba de Inscritos / Leads', () => {
+  it('deve alternar entre todas as abas, incluindo a aba de Inscritos / Leads', async () => {
     const handleClose = vi.fn();
     const handleSave = vi.fn();
 
@@ -39,13 +39,31 @@ describe('WebinarModal Component', () => {
     fireEvent.click(screen.getByTestId('tab-chat-settings'));
     expect(screen.getByTestId('pane-chat')).toBeInTheDocument();
 
-    // Navega para aba Oferta & Pitch
+    // Oferta & Pitch, Inscritos / Leads e Retenção & Funil ficam dentro de "Mais configurações" para não cortar à direita
+    expect(screen.queryByTestId('tab-offer-settings')).not.toBeInTheDocument();
+    expect(screen.getByTestId('btn-more-tabs')).toHaveTextContent('Mais configurações');
+    fireEvent.click(screen.getByTestId('btn-more-tabs'));
+    expect(screen.getByTestId('more-tabs-dropdown')).toBeInTheDocument();
+
+    // Navega para aba Oferta & Pitch pelo menu Mais configurações
     fireEvent.click(screen.getByTestId('tab-offer-settings'));
     expect(screen.getByTestId('pane-offer')).toBeInTheDocument();
 
-    // Navega para a nova aba Inscritos / Leads
+    // Navega para a aba Inscritos / Leads pelo menu Mais configurações
+    fireEvent.click(screen.getByTestId('btn-more-tabs'));
     fireEvent.click(screen.getByTestId('tab-attendees-settings'));
     expect(screen.getByTestId('pane-attendees')).toBeInTheDocument();
+
+    // Abre Retenção & Funil pelo menu Mais opções
+    const origFetch = global.fetch;
+    global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ summary: {}, curve_points: [], pins: [], leads: { items: [], total: 0, page: 1, total_pages: 1 } }) });
+    try {
+      fireEvent.click(screen.getByTestId('btn-more-tabs'));
+      fireEvent.click(screen.getByTestId('tab-retention-settings'));
+      expect(await screen.findByTestId('pane-retention')).toBeInTheDocument();
+    } finally {
+      global.fetch = origFetch;
+    }
   });
 
   it('deve alternar para Reunião ao Vivo (LiveFlow Meet) e exibir a caixa informativa da sala automática', () => {
@@ -112,5 +130,137 @@ describe('WebinarModal Component', () => {
 
     fireEvent.click(screen.getByTestId('tab-recordings-settings'));
     expect(screen.getByTestId('pane-recordings')).toBeInTheDocument();
+  });
+
+  it('deve exibir popup centralizado durante a transcrição e fechar apenas por botão/ESC ou ao concluir', async () => {
+    let resolveFetch;
+    const originalFetch = global.fetch;
+    global.fetch = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          resolveFetch = resolve;
+        })
+    );
+
+    try {
+      render(
+        <ToastProvider>
+          <WebinarModal
+            isOpen={true}
+            initialData={mockWebinar}
+            onClose={vi.fn()}
+            onSave={vi.fn()}
+          />
+        </ToastProvider>
+      );
+
+      fireEvent.click(screen.getByTestId('btn-transcribe-video-ai'));
+
+      const modal = await screen.findByTestId('video-transcribing-modal');
+      expect(modal).toBeInTheDocument();
+      expect(screen.getByText(/Transcrevendo Vídeo com IA/i)).toBeInTheDocument();
+
+      // Não deve fechar ao clicar fora (no backdrop)
+      fireEvent.click(screen.getByTestId('video-transcribing-backdrop'));
+      expect(screen.getByTestId('video-transcribing-modal')).toBeInTheDocument();
+
+      // Conclui a transcrição simulada e fecha o popup automaticamente
+      resolveFetch({
+        ok: true,
+        json: async () => ({
+          segments: [{ start: 0, end: 5, text: 'Olá pessoal, sejam bem-vindos!' }],
+        }),
+      });
+
+      await waitFor(() => {
+        expect(screen.queryByTestId('video-transcribing-modal')).not.toBeInTheDocument();
+      });
+      expect(screen.getByTestId('btn-view-video-transcript')).toBeInTheDocument();
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
+  it('deve exigir confirmação em popup quando o vídeo já possuir transcrição salva', async () => {
+    const originalFetch = global.fetch;
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        segments: [{ start: 0, end: 4, text: 'Nova transcrição' }],
+      }),
+    });
+
+    try {
+      render(
+        <ToastProvider>
+          <WebinarModal
+            isOpen={true}
+            initialData={{
+              ...mockWebinar,
+              videoTranscript: [{ start: 0, end: 5, text: 'Transcrição antiga' }],
+            }}
+            onClose={vi.fn()}
+            onSave={vi.fn()}
+          />
+        </ToastProvider>
+      );
+
+      fireEvent.click(screen.getByTestId('btn-transcribe-video-ai'));
+
+      // Abre popup de confirmação sem disparar requisição ainda
+      expect(screen.getByTestId('transcribe-confirm-modal')).toBeInTheDocument();
+      expect(screen.getByText(/Transcrever vídeo novamente\?/i)).toBeInTheDocument();
+      expect(global.fetch).not.toHaveBeenCalled();
+
+      // Clicar fora (no backdrop) não fecha
+      fireEvent.click(screen.getByTestId('transcribe-confirm-backdrop'));
+      expect(screen.getByTestId('transcribe-confirm-modal')).toBeInTheDocument();
+
+      // Cancelar fecha sem chamar fetch
+      fireEvent.click(screen.getByTestId('btn-cancel-retranscribe'));
+      expect(screen.queryByTestId('transcribe-confirm-modal')).not.toBeInTheDocument();
+      expect(global.fetch).not.toHaveBeenCalled();
+
+      // Reabrir e confirmar dispara a transcrição
+      fireEvent.click(screen.getByTestId('btn-transcribe-video-ai'));
+      fireEvent.click(screen.getByTestId('btn-confirm-retranscribe'));
+
+      await waitFor(() => {
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+      });
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
+  it('exibe a duração em minutos e segundos do vídeo no bloco de hospedagem', () => {
+    render(
+      <ToastProvider>
+        <WebinarModal
+          isOpen={true}
+          initialData={{
+            ...mockWebinar,
+            videoTranscript: [{ start: 0, end: 125, text: 'Trecho final' }],
+          }}
+          onClose={vi.fn()}
+          onSave={vi.fn()}
+        />
+      </ToastProvider>
+    );
+
+    expect(screen.getByTestId('video-duration-badge')).toHaveTextContent('Duração: 2 min 05 s (02:05)');
+  });
+
+  it('permite escolher entre Sempre do Início (instant) e Just-In-Time no modal', () => {
+    render(
+      <ToastProvider>
+        <WebinarModal isOpen={true} initialData={mockWebinar} onClose={vi.fn()} onSave={vi.fn()} />
+      </ToastProvider>
+    );
+
+    const scheduleSelect = screen.getByTestId('select-schedule-type');
+    expect(scheduleSelect).toHaveValue('just_in_time');
+    fireEvent.change(scheduleSelect, { target: { value: 'instant' } });
+    expect(scheduleSelect).toHaveValue('instant');
   });
 });
