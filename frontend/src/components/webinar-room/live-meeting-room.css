@@ -32,49 +32,10 @@
   flex-wrap: wrap;
 }
 
-.meeting-live-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 9px;
-  background: rgba(16, 185, 129, 0.14);
-  color: #10b981;
-  border: 1px solid rgba(16, 185, 129, 0.3);
-  border-radius: 9999px;
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
-}
-
-.meeting-live-badge .pulse-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background-color: #10b981;
-}
-
-.meeting-recording-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 10px;
-  background: rgba(234, 67, 53, 0.18);
-  color: #ff6b6b;
-  border: 1px solid rgba(234, 67, 53, 0.45);
-  border-radius: 9999px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.4px;
-}
-
-.meeting-recording-badge .rec-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #ea4335;
-  animation: rec-pulse 1.2s infinite;
-}
+.meeting-live-badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; background: rgba(16, 185, 129, 0.14); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 9999px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; }
+.meeting-live-badge .pulse-dot { width: 7px; height: 7px; border-radius: 50%; background-color: #10b981; }
+.meeting-recording-badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; background: rgba(234, 67, 53, 0.18); color: #ff6b6b; border: 1px solid rgba(234, 67, 53, 0.45); border-radius: 9999px; font-size: 11px; font-weight: 700; letter-spacing: 0.4px; }
+.meeting-recording-badge .rec-dot { width: 8px; height: 8px; border-radius: 50%; background: #ea4335; animation: rec-pulse 1.2s infinite; }
 
 @keyframes rec-pulse {
   0%, 100% { opacity: 1; transform: scale(1); }
@@ -465,6 +426,49 @@
   justify-content: center;
 }
 
-.btn-mod-quick-mute:hover {
-  background: #ea4335;
+.btn-mod-quick-mute:hover { background: #ea4335; }
+
+/* Card Flutuante Premium de Gravação Concluída */
+.meet-recording-saved-bar {
+  margin: 0 20px 10px;
+  padding: 12px 18px;
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(30, 41, 59, 0.92));
+  border: 1px solid rgba(16, 185, 129, 0.38);
+  border-radius: 14px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45), 0 0 16px rgba(16, 185, 129, 0.12);
+  backdrop-filter: blur(10px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
 }
+.meet-rec-left { display: flex; align-items: center; gap: 12px; }
+.meet-rec-check-icon {
+  width: 34px; height: 34px; border-radius: 10px;
+  background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(16, 185, 129, 0.35);
+  display: flex; align-items: center; justify-content: center; font-size: 16px;
+}
+.meet-rec-texts { display: flex; flex-direction: column; gap: 2px; }
+.meet-rec-title { color: #f8fafc; font-size: 13.5px; font-weight: 700; }
+.meet-rec-cloud-pill { color: #34d399; font-size: 11.5px; font-weight: 600; }
+.meet-rec-actions { display: flex; align-items: center; gap: 10px; }
+.meet-download-rec-link {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 8px 16px; border-radius: 9px;
+  background: linear-gradient(135deg, #10b981, #059669);
+  color: #ffffff !important; font-size: 12.5px; font-weight: 700;
+  text-decoration: none !important;
+  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.3);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.meet-download-rec-link:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(16, 185, 129, 0.45); }
+.meet-rec-dismiss-btn {
+  background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #94a3b8; width: 30px; height: 30px; border-radius: 8px;
+  cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 13px;
+}
+.meet-rec-dismiss-btn:hover { background: rgba(255, 255, 255, 0.14); color: #ffffff; }
+.meet-tile-video-stage { position: relative; width: 100%; height: 100%; overflow: hidden; }
+.meet-tile-video-bg-blur { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1) scale(1.08); filter: blur(16px) brightness(0.95); }
+.meet-tile-video.is-fg-masked { position: relative; z-index: 2; -webkit-mask-image: radial-gradient(ellipse 35% 47% at 50% 54%, #000 58%, transparent 94%); mask-image: radial-gradient(ellipse 35% 47% at 50% 54%, #000 58%, transparent 94%); }

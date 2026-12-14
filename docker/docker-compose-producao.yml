@@ -1,0 +1,153 @@
+version: "3.7"
+
+services:
+  # =========================================================================
+  # Serviço do Backend (FastAPI + WebSocket WebRTC/Chat)
+  # Nota: Conecta ao PostgreSQL já existente no servidor via DATABASE_URL
+  # =========================================================================
+  backend:
+    # Imagem Docker publicada do backend (ajuste para o seu registry/tag)
+    image: aryalvesfernandes/hotwebinar:backend-1.0.0
+    # Configura o Hostname para persistência e identificação no Swarm
+    hostname: "{{.Service.Name}}.{{.Task.Slot}}"
+    # Comando de produção (sem --reload)
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+    # Configura a rede do serviço
+    networks:
+      - network_swarm_public
+    # Volume para fallback local temporário de backups caso B2 esteja offline
+    volumes:
+      - liveflow_backups_local:/app/backups_local
+    # Todas as variáveis de ambiente do Backend
+    environment:
+      # Identificação e prefixo da API
+      - PROJECT_NAME=
+      - API_V1_STR=
+      # [OBRIGATÓRIO] URL oficial do Frontend autorizada no CORS (ex: https://live.aryaraj.shop)
+      - FRONTEND_URL=https://live.aryaraj.shop
+
+      # [OBRIGATÓRIO] Conexão com o PostgreSQL já existente no servidor
+      - DATABASE_URL=
+      # [OPCIONAL] Tamanho do pool base e overflow do SQLAlchemy
+      - DB_POOL_SIZE=
+      - DB_MAX_OVERFLOW=
+      # [OPCIONAL] PgBouncer como pooler na frente do PostgreSQL (USE_PGBOUNCER=true para ativar)
+      - USE_PGBOUNCER=false
+      - PGBOUNCER_DATABASE_URL=
+
+      # [OBRIGATÓRIO] Segurança JWT (gere chaves aleatórias fortes em produção)
+      - SECRET_KEY=
+      - ACCESS_TOKEN_EXPIRE_MINUTES=
+      # [OBRIGATÓRIO] Pepper secreto do servidor para Argon2id + HMAC-SHA256
+      - SECURITY_PASSWORD_PEPPER=
+
+      # [OBRIGATÓRIO] Credenciais iniciais do Super Admin
+      - SUPERADMIN_NAME=
+      - SUPERADMIN_EMAIL=
+      - SUPERADMIN_PASSWORD=
+
+      # [OPCIONAL] Brevo (Envio de e-mails transacionais via API REST)
+      - BREVO_API_KEY=
+      - BREVO_SENDER_EMAIL=
+      - BREVO_SENDER_NAME=
+
+      # [OPCIONAL / RECOMENDADO] Backblaze B2 / AWS S3 (Vídeos, Gravações e Backups)
+      - BACKBLAZE_ENDPOINT_URL=
+      - BACKBLAZE_KEY_ID=
+      - BACKBLAZE_APPLICATION_KEY=
+      - BACKBLAZE_BUCKET_NAME=
+      - BACKBLAZE_CDN_URL=
+
+      # Aliases compatíveis do Backblaze B2 e pastas de destino
+      - B2_ENDPOINT_URL=
+      - B2_KEY_ID=
+      - B2_APPLICATION_KEY=
+      - B2_BUCKET_NAME=
+      - B2_FOLDER=
+      - B2_VIDEOS_FOLDER=
+      - B2_RETENTION_MAX=
+
+      # [OPCIONAL] LiveKit SFU (para reuniões com 100+ participantes no LiveFlow Meet)
+      # Se ficar vazio, utiliza automaticamente o fallback WebRTC P2P
+      - LIVEKIT_URL=
+      - LIVEKIT_API_KEY=
+      - LIVEKIT_API_SECRET=
+    deploy:
+      # Configura o modo de deploy do backend
+      mode: replicated
+      # Quantidade de réplicas (mantenha 1 enquanto sinalização WS estiver em memória)
+      replicas: 1
+      # Estratégia de posicionamento no Swarm
+      placement:
+        constraints:
+          - node.role == manager
+      resources:
+        limits:
+          cpus: "1"
+          memory: 1024M
+      labels:
+        # Habilita o serviço do backend no Traefik (rotas /api e WebSockets wss://)
+        - traefik.enable=true
+        # Endereço do backend no Traefik (ajuste o domínio)
+        - traefik.http.routers.liveflow-backend.rule=Host(`live.aryaraj.shop`) && PathPrefix(`/api`)
+        # Redirecionamento para SSL
+        - traefik.http.routers.liveflow-backend.entrypoints=websecure
+        # Certificado SSL Let's Encrypt
+        - traefik.http.routers.liveflow-backend.tls.certresolver=letsencryptresolver
+        # Serviço do backend no Traefik
+        - traefik.http.routers.liveflow-backend.service=liveflow-backend
+        # Porta interna do FastAPI/Uvicorn
+        - traefik.http.services.liveflow-backend.loadbalancer.server.port=8000
+        # Preserva cabeçalho Host original
+        - traefik.http.services.liveflow-backend.loadbalancer.passHostHeader=true
+
+  # =========================================================================
+  # Serviço do Frontend (React + Nginx SPA)
+  # =========================================================================
+  frontend:
+    # Imagem Docker publicada do frontend (ajuste para o seu registry/tag)
+    image: aryalvesfernandes/hotwebinar:frontend-1.0.0
+    # Configura o Hostname para identificação no Swarm
+    hostname: "{{.Service.Name}}.{{.Task.Slot}}"
+    # Configura a rede do serviço
+    networks:
+      - network_swarm_public
+    deploy:
+      # Configura o modo de deploy do frontend
+      mode: replicated
+      # Quantidade de réplicas do frontend
+      replicas: 1
+      # Estratégia de posicionamento no Swarm
+      placement:
+        constraints:
+          - node.role == manager
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512M
+      labels:
+        # Habilita o serviço do frontend no Traefik
+        - traefik.enable=true
+        # Endereço principal do frontend no Traefik (ajuste o domínio)
+        - traefik.http.routers.liveflow-frontend.rule=Host(`live.aryaraj.shop`)
+        # Redirecionamento para SSL
+        - traefik.http.routers.liveflow-frontend.entrypoints=websecure
+        # Certificado SSL Let's Encrypt
+        - traefik.http.routers.liveflow-frontend.tls.certresolver=letsencryptresolver
+        # Serviço do frontend no Traefik
+        - traefik.http.routers.liveflow-frontend.service=liveflow-frontend
+        # Porta interna do Nginx
+        - traefik.http.services.liveflow-frontend.loadbalancer.server.port=80
+        # Preserva cabeçalho Host original
+        - traefik.http.services.liveflow-frontend.loadbalancer.passHostHeader=true
+
+# Definição dos Volumes do Stack
+volumes:
+  liveflow_backups_local:
+    driver: local
+
+# Definição das Networks do Stack
+networks:
+  network_swarm_public:
+    name: network_swarm_public
+    external: true

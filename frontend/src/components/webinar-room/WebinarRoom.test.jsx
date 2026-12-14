@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import WebinarRoom from './WebinarRoom';
 import WebinarPlayer from './WebinarPlayer';
@@ -204,7 +204,7 @@ describe('Webinar Room Components (Sala de Live Simulada)', () => {
       expect(logo).toHaveAttribute('src', 'https://exemplo.com/logo-minha-empresa.png');
     });
 
-    it('deve renderizar a sala de reunião ao vivo (LiveMeetingRoom) sem contador fake, sem oferta, com compartilhamento de tela e gravação', () => {
+    it('deve renderizar a sala de reunião ao vivo (LiveMeetingRoom) sem contador fake, sem oferta, com compartilhamento de tela e gravação', async () => {
       render(
         <ToastProvider>
           <WebinarRoom
@@ -221,7 +221,9 @@ describe('Webinar Room Components (Sala de Live Simulada)', () => {
       expect(screen.getByTestId('meet-local-participant-tile')).toBeInTheDocument();
       expect(screen.getByTestId('meet-bottom-dock')).toBeInTheDocument();
       expect(screen.getByTestId('btn-copy-meet-link')).toBeInTheDocument();
-      expect(screen.getByTestId('badge-multi-participants')).toHaveTextContent(/1 participante/i);
+      // Convidado comum (sem isSuperAdmin/Admin) não vê o botão de participantes
+      expect(screen.queryByTestId('badge-multi-participants')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('btn-dock-participants')).not.toBeInTheDocument();
       expect(screen.queryByTestId('webinar-video')).not.toBeInTheDocument();
 
       // Em reunião ao vivo, a barra superior externa do webinar NÃO é renderizada (usa barra limpa interna)
@@ -242,21 +244,32 @@ describe('Webinar Room Components (Sala de Live Simulada)', () => {
       fireEvent.click(camBtn);
       expect(screen.getByTestId('meet-local-avatar')).toHaveTextContent('AF');
 
-      // Compartilhamento de tela
+      // Compartilhamento de tela bloqueado por padrão para convidado comum (não-admin)
       const screenBtn = screen.getByTestId('btn-meet-screenshare');
-      fireEvent.click(screenBtn);
-      expect(screen.getByTestId('screenshare-active-banner')).toBeInTheDocument();
-      expect(screen.getByTestId('meet-screenshare-tile')).toBeInTheDocument();
-      fireEvent.click(screen.getByTestId('btn-stop-screenshare'));
-      expect(screen.queryByTestId('screenshare-active-banner')).not.toBeInTheDocument();
+      expect(screenBtn).toBeDisabled();
+      expect(screenBtn).toHaveTextContent('Tela Bloqueada');
 
-      // Gravação da reunião
+      // Gravação da reunião (acessível pelo menu "Mais opções") com cronômetro avançando
+      vi.useFakeTimers();
+      fireEvent.click(screen.getByTestId('btn-meet-more-options'));
       const recBtn = screen.getByTestId('btn-meet-record');
       fireEvent.click(recBtn);
-      expect(screen.getByTestId('recording-status-badge')).toHaveTextContent(/GRAVANDO/i);
-      fireEvent.click(recBtn);
+      expect(screen.getByTestId('recording-status-badge')).toHaveTextContent('GRAVANDO 00:00');
+      act(() => {
+        vi.advanceTimersByTime(3000);
+      });
+      expect(screen.getByTestId('recording-status-badge')).toHaveTextContent('GRAVANDO 00:03');
+      vi.useRealTimers();
+      fireEvent.click(screen.getByTestId('btn-meet-more-options'));
+      fireEvent.click(screen.getByTestId('btn-meet-record'));
       expect(screen.queryByTestId('recording-status-badge')).not.toBeInTheDocument();
-      expect(screen.getByTestId('recording-saved-banner')).toBeInTheDocument();
+      // Modal para renomear antes de enviar ao Backblaze B2
+      const recNameInput = screen.getByTestId('input-recording-name');
+      fireEvent.change(recNameInput, { target: { value: 'Mentoria Ao Vivo - Parte 1' } });
+      fireEvent.click(screen.getByTestId('btn-confirm-save-recording'));
+      await waitFor(() => {
+        expect(screen.getByTestId('recording-saved-banner')).toBeInTheDocument();
+      });
       expect(screen.getByTestId('download-recording-link')).toBeInTheDocument();
 
       // Clicar para copiar link de convite para outras pessoas entrarem
@@ -342,6 +355,7 @@ describe('Webinar Room Components (Sala de Live Simulada)', () => {
         </ToastProvider>
       );
 
+      fireEvent.click(screen.getByTestId('btn-meet-more-options'));
       const noiseBtn = screen.getByTestId('btn-meet-noise-suppression');
       expect(noiseBtn).toBeInTheDocument();
       expect(noiseBtn).toHaveClass('is-noise-on'); // Ativo por padrão
@@ -371,7 +385,8 @@ describe('Webinar Room Components (Sala de Live Simulada)', () => {
         </ToastProvider>
       );
 
-      // Abre o modal de participantes pelo dock
+      // Abre o modal de participantes pelo menu "Mais opções" do dock
+      fireEvent.click(screen.getByTestId('btn-meet-more-options'));
       const openModalBtn = screen.getByTestId('btn-dock-participants');
       fireEvent.click(openModalBtn);
 
@@ -383,6 +398,52 @@ describe('Webinar Room Components (Sala de Live Simulada)', () => {
       // Fecha o modal pelo botão único de fechar
       fireEvent.click(screen.getByTestId('btn-close-participants-modal'));
       expect(screen.queryByTestId('meet-participants-modal')).not.toBeInTheDocument();
+    });
+
+    it('deve respeitar as preferências de microfone mutado e câmera aberta salvas na pré-entrada', () => {
+      sessionStorage.setItem(
+        'liveflow_media_prefs_sala-prefs',
+        JSON.stringify({ micActive: false, cameraActive: true, noiseSuppressionOn: true, backgroundBlurOn: false })
+      );
+
+      render(
+        <ToastProvider>
+          <WebinarRoom
+            slug="sala-prefs"
+            title="Sala com Preferências"
+            transmissionType="live_meeting"
+            userName="Natsu"
+          />
+        </ToastProvider>
+      );
+
+      expect(screen.getByTestId('btn-meet-mic').className).toContain('is-off');
+      expect(screen.getByTestId('btn-meet-camera').className).not.toContain('is-off');
+      expect(screen.getByTestId('mic-off-icon-local')).toBeInTheDocument();
+      sessionStorage.removeItem('liveflow_media_prefs_sala-prefs');
+    });
+
+    it('deve permitir abrir Minhas Informações pelo menu Mais opções e atualizar o nome na chamada', () => {
+      render(
+        <ToastProvider>
+          <WebinarRoom
+            slug="sala-perfil"
+            title="Sala Perfil"
+            transmissionType="live_meeting"
+            userName="Natsu"
+          />
+        </ToastProvider>
+      );
+
+      fireEvent.click(screen.getByTestId('btn-meet-more-options'));
+      fireEvent.click(screen.getByTestId('btn-meet-edit-profile'));
+      expect(screen.getByTestId('meet-profile-modal')).toBeInTheDocument();
+
+      fireEvent.change(screen.getByTestId('input-profile-name'), { target: { value: 'Natsu Dragneel' } });
+      fireEvent.click(screen.getByTestId('btn-save-profile-modal'));
+
+      expect(screen.queryByTestId('meet-profile-modal')).toBeNull();
+      expect(screen.getByTestId('meet-local-participant-tile')).toHaveTextContent('Natsu Dragneel (Você)');
     });
 
     it('deve renderizar botão "Voltar ao Painel" quando onBack for fornecido e acioná-lo ao clicar', () => {
@@ -427,22 +488,97 @@ describe('Webinar Room Components (Sala de Live Simulada)', () => {
       // window.close() deve ser chamado
       expect(closeSpy).toHaveBeenCalled();
 
-      // Tela amigável de encerramento da chamada deve ser exibida
+      // Tela amigável de encerramento da chamada deve ser exibida sem botão de fechar aba
       expect(screen.getByTestId('meet-left-screen')).toBeInTheDocument();
       expect(screen.getByText(/Você saiu da chamada/i)).toBeInTheDocument();
       expect(screen.getByText(/Esta aba pode ser fechada com segurança/i)).toBeInTheDocument();
+      expect(screen.queryByTestId('btn-close-left-tab')).toBeNull();
 
-      // Botão explícito para fechar a aba
-      const closeTabBtn = screen.getByTestId('btn-close-left-tab');
-      fireEvent.click(closeTabBtn);
-      expect(closeSpy).toHaveBeenCalledTimes(2);
-
-      // Botão para voltar ao painel
-      const backLeftBtn = screen.getByTestId('btn-back-left-screen');
-      fireEvent.click(backLeftBtn);
-      expect(handleBackMock).toHaveBeenCalledTimes(1);
+      // Botão "Voltar para a reunião" reconecta o participante na sala ao vivo
+      const rejoinBtn = screen.getByTestId('btn-rejoin-meeting');
+      fireEvent.click(rejoinBtn);
+      expect(screen.queryByTestId('meet-left-screen')).not.toBeInTheDocument();
+      expect(screen.getByTestId('live-meeting-room')).toBeInTheDocument();
 
       closeSpy.mockRestore();
+    });
+
+    it('deve exibir a aba Chat Admins apenas quando canAccessAdminChat for true e alternar entre chats', () => {
+      const onSendExternal = vi.fn();
+      const onSendAdmin = vi.fn();
+
+      const { rerender } = render(
+        <WebinarChat
+          isLiveMeeting={true}
+          canAccessAdminChat={false}
+          externalMessages={[]}
+          adminMessages={[]}
+          onSendExternalMessage={onSendExternal}
+          onSendAdminMessage={onSendAdmin}
+        />
+      );
+
+      // Convidado comum não vê abas de canal nem o número de WhatsApp no chat
+      expect(screen.queryByTestId('chat-channel-tabs')).not.toBeInTheDocument();
+
+      // Dono / Admin vê aba Chat Geral, Chat Admins, número de WhatsApp, horário de Brasília, reações e threads
+      const fixedTs = Date.UTC(2026, 10, 23, 17, 40, 0); // 23/11/2026 14:40 em Brasília (UTC-3)
+      const onReact = vi.fn();
+      rerender(
+        <WebinarChat
+          isLiveMeeting={true}
+          canAccessAdminChat={true}
+          externalMessages={[
+            { id: 'm1', authorName: 'Naruto', authorPhone: '(11) 98888-7777', text: 'Olá!', isMe: false, timestamp: fixedTs },
+            { id: 'm2', parentId: 'm1', authorName: 'Host', authorPhone: '(11) 91111-2222', text: 'Bem-vindo!', isMe: true, timestamp: fixedTs },
+          ]}
+          adminMessages={[{ id: 'a1', authorName: 'Host', authorPhone: '(11) 91111-2222', text: 'Oi equipe', isMe: false, timestamp: fixedTs }]}
+          onSendExternalMessage={onSendExternal}
+          onSendAdminMessage={onSendAdmin}
+          onReactMessage={onReact}
+        />
+      );
+
+      expect(screen.getByTestId('chat-channel-tabs')).toBeInTheDocument();
+      // O WhatsApp aparece em linha própria para mensagens de outros participantes, e fica oculto nas próprias mensagens ("Você")
+      expect(screen.getByTestId('chat-author-phone-m1')).toHaveTextContent('(11) 98888-7777');
+      expect(screen.getByTestId('chat-time-m1')).toHaveTextContent('14:40');
+      expect(screen.getByTestId('chat-time-m1')).toHaveAttribute('title', '23/11/2026 às 14:40');
+
+      // Resposta não aparece inline abaixo da mensagem, mas sim o texto "1 resposta" que abre o Popup da Thread
+      expect(screen.queryByText('Bem-vindo!')).not.toBeInTheDocument();
+      expect(screen.getByTestId('btn-open-thread-m1')).toHaveTextContent('1 resposta');
+
+      // Reagir à mensagem m1 abrindo o seletor discreto 😊+
+      fireEvent.click(screen.getByTestId('btn-open-reaction-picker-m1'));
+      fireEvent.click(screen.getByTestId('btn-react-m1-👍'));
+      expect(onReact).toHaveBeenCalledWith('m1', '👍', false);
+      expect(screen.getByTestId('reaction-count-m1-👍')).toHaveTextContent('1');
+
+      // Ao clicar em "1 resposta" (ou "Responder"), abre o Popup centralizado da Thread
+      fireEvent.click(screen.getByTestId('btn-open-thread-m1'));
+      expect(screen.getByTestId('chat-thread-modal')).toBeInTheDocument();
+      expect(screen.getByText('Bem-vindo!')).toBeInTheDocument();
+      // Na resposta m2 enviada por "Você" (isMe: true), seu próprio WhatsApp não é exibido para não poluir
+      expect(screen.queryByTestId('chat-author-phone-m2')).not.toBeInTheDocument();
+
+      // Enviar nova resposta dentro do Popup da Thread
+      fireEvent.change(screen.getByTestId('thread-reply-input'), { target: { value: 'Nova resposta na thread' } });
+      fireEvent.submit(screen.getByTestId('thread-reply-form'));
+      expect(onSendExternal).toHaveBeenCalledWith('Nova resposta na thread', 'm1');
+
+      // Fecha o popup da thread pelo botão único X
+      fireEvent.click(screen.getByTestId('btn-close-thread-modal'));
+      expect(screen.queryByTestId('chat-thread-modal')).not.toBeInTheDocument();
+
+      // Alternar para Chat Admins
+      fireEvent.click(screen.getByTestId('tab-chat-admin'));
+      expect(screen.getByText('Oi equipe')).toBeInTheDocument();
+      expect(screen.getByTestId('chat-author-phone-a1')).toHaveTextContent('(11) 91111-2222');
+
+      fireEvent.change(screen.getByTestId('chat-input-field'), { target: { value: 'Mensagem interna' } });
+      fireEvent.submit(screen.getByTestId('chat-input-form'));
+      expect(onSendAdmin).toHaveBeenCalledWith('Mensagem interna', null);
     });
   });
 

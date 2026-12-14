@@ -57,6 +57,28 @@ describe('WebinarAttendeesTab (Aba de Inscritos / Leads Coletados)', () => {
     expect(screen.getByText('Maria Fernandes')).toBeInTheDocument();
     expect(screen.getByText('+351 912345678')).toBeInTheDocument();
     expect(screen.getByText('Total de Inscritos:')).toHaveTextContent('2');
+    // 2026-11-11T14:30:00Z em Horário de Brasília (UTC-3) = 11/11/2026, 11:30
+    expect(screen.getByText(/11\/11\/2026.*11:30/)).toBeInTheDocument();
+  });
+
+  it('deve converter timestamp UTC sem sufixo Z (vindo do banco) para o horário de Brasília (UTC-3)', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => [
+        {
+          id: 99,
+          name: 'Natsu',
+          phone: '+55 8588146141',
+          email: 'natsu@teste.com',
+          utm_source: 'Direto',
+          created_at: '2026-11-24T16:40:00',
+        },
+      ],
+    });
+
+    render(<WebinarAttendeesTab webinarId={1} webinarSlug="teste-live" />);
+    expect(await screen.findByText('Natsu')).toBeInTheDocument();
+    expect(screen.getByText(/24\/11\/2026.*13:40/)).toBeInTheDocument();
   });
 
   it('deve filtrar os inscritos via campo de busca', async () => {
@@ -73,8 +95,8 @@ describe('WebinarAttendeesTab (Aba de Inscritos / Leads Coletados)', () => {
     const searchInput = screen.getByTestId('input-search-attendees');
     fireEvent.change(searchInput, { target: { value: 'portugal' } });
 
+    expect(await screen.findByText('Maria Fernandes')).toBeInTheDocument();
     expect(screen.queryByText('João Silva')).not.toBeInTheDocument();
-    expect(screen.getByText('Maria Fernandes')).toBeInTheDocument();
   });
 
   it('deve carregar dados do cache local caso a API esteja indisponível', async () => {
@@ -116,5 +138,36 @@ describe('WebinarAttendeesTab (Aba de Inscritos / Leads Coletados)', () => {
 
     fireEvent.click(exportBtn);
     expect(createObjectURLMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('deve paginar a lista de inscritos (5 por página) e permitir navegar entre páginas', async () => {
+    const manyLeads = Array.from({ length: 7 }, (_, i) => ({
+      id: i + 1,
+      name: `Lead ${i + 1}`,
+      phone: `+55 85 99999-000${i + 1}`,
+      email: `lead${i + 1}@teste.com`,
+      utm_source: 'Direto',
+      created_at: '2026-11-11T14:30:00Z',
+    }));
+
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => manyLeads,
+    });
+
+    render(<WebinarAttendeesTab webinarId={1} webinarSlug="teste-live" pageSize={5} />);
+
+    expect(await screen.findByText('Lead 1')).toBeInTheDocument();
+    expect(screen.getByText('Lead 5')).toBeInTheDocument();
+    expect(screen.queryByText('Lead 6')).not.toBeInTheDocument();
+
+    expect(screen.getByTestId('attendees-page-indicator')).toHaveTextContent('Página 1 de 2');
+    expect(screen.getByTestId('btn-attendees-prev-page')).toBeDisabled();
+
+    fireEvent.click(screen.getByTestId('btn-attendees-next-page'));
+    expect(await screen.findByText('Lead 6')).toBeInTheDocument();
+    expect(screen.getByTestId('attendees-page-indicator')).toHaveTextContent('Página 2 de 2');
+    expect(screen.getByText('Lead 7')).toBeInTheDocument();
+    expect(screen.queryByText('Lead 1')).not.toBeInTheDocument();
   });
 });

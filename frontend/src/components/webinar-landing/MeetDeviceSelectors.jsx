@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Mic, Video, ChevronDown, Check, Volume2 } from 'lucide-react';
+import './meet-device-selectors.css';
 
 export default function MeetDeviceSelectors({
   hasPermission = false,

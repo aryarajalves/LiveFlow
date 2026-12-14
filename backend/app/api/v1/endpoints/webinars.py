@@ -1,10 +1,15 @@
 """
 Rotas de API para Gestão e Transmissão de Webinars (Lives Simuladas / Evergreen).
 """
-from typing import List
-from fastapi import APIRouter, Depends, HTTPException, status, WebSocket, WebSocketDisconnect
+import asyncio
+import math
+from datetime import datetime, timezone
+from typing import List, Dict, Any, Optional
+from fastapi import APIRouter, Depends, HTTPException, Query, status, WebSocket, WebSocketDisconnect
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
-from app.core.database import get_db
+from sqlalchemy.orm.attributes import flag_modified
+from app.core.database import get_db, open_db_session
 from app.core.logger import logger
 from app.models.user import User
 from app.models.webinar import Webinar, WebinarChatMessage, WebinarOffer, WebinarAttendee
@@ -20,14 +25,28 @@ from app.schemas.webinar import (
     PresignedUploadResponse,
     AttendeeCreate,
     AttendeeOut,
+    PaginatedAttendeesResponse,
+    PublicAudienceChatCreate,
     WebinarLandingInfo,
 )
 from app.services.webinar_service import (
     calculate_master_clock,
     calculate_landing_info,
     generate_b2_video_upload_url,
+    delete_b2_video_object,
+    is_b2_configured,
 )
+from app.services.livekit_service import is_livekit_configured, create_livekit_token
 from app.services.meeting_signaling_service import meeting_signaling
+from app.services.meet_chat_service import (
+    save_meet_chat_message,
+    toggle_meet_chat_reaction,
+    get_meet_chat_history_by_slug,
+    save_meet_chat_message,
+    get_meet_chat_history_for_webinar,
+    get_meet_chat_history_paginated,
+    clear_meet_chat_history_for_webinar,
+)
 
 router = APIRouter(prefix="/webinars", tags=["Webinars"])
 
@@ -242,13 +261,16 @@ def get_video_upload_url(
         )
 
 
-@router.get("/{webinar_id}/attendees", response_model=List[AttendeeOut])
+@router.get("/{webinar_id}/attendees", response_model=PaginatedAttendeesResponse)
 def list_webinar_attendees(
     webinar_id: str,
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=100),
+    search: Optional[str] = Query(None, max_length=120),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Lista todos os inscritos (leads) capturados pelo webinar (com proteção IDOR)."""
+    """Lista os inscritos (leads) capturados pelo webinar com paginação real no banco e busca SQL."""
     if str(webinar_id).isdigit():
         webinar = db.query(Webinar).filter(Webinar.id == int(webinar_id)).first()
     else:
@@ -260,7 +282,295 @@ def list_webinar_attendees(
     if current_user.role != "superadmin" and webinar.user_id != current_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Acesso não autorizado a este webinar.")
 
-    return db.query(WebinarAttendee).filter(WebinarAttendee.webinar_id == webinar.id).order_by(WebinarAttendee.created_at.desc()).all()
+    query = db.query(WebinarAttendee).filter(WebinarAttendee.webinar_id == webinar.id)
+    if search and search.strip():
+        term = f"%{search.strip()}%"
+        query = query.filter(
+            or_(
+                WebinarAttendee.name.ilike(term),
+                WebinarAttendee.phone.ilike(term),
+                WebinarAttendee.email.ilike(term),
+                WebinarAttendee.utm_source.ilike(term),
+            )
+        )
+
+    total = query.count()
+    total_pages = max(1, math.ceil(total / limit)) if total else 1
+    offset = (page - 1) * limit
+    items = (
+        query.order_by(WebinarAttendee.created_at.desc(), WebinarAttendee.id.desc())
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
+    return PaginatedAttendeesResponse(
+        items=items,
+        total=total,
+        page=page,
+        limit=limit,
+        total_pages=total_pages,
+    )
+
+
+@router.get("/{webinar_id}/recordings")
+def list_webinar_recordings(
+    webinar_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Lista todas as gravações do Meet armazenadas no Backblaze B2 para este webinar."""
+    if str(webinar_id).isdigit():
+        webinar = db.query(Webinar).filter(Webinar.id == int(webinar_id)).first()
+    else:
+        webinar = db.query(Webinar).filter(Webinar.slug == webinar_id).first()
+
+    if not webinar:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Webinar não encontrado.")
+
+    if current_user.role != "superadmin" and webinar.user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Acesso não autorizado a este webinar.")
+
+    cfg = webinar.landing_page_config or {}
+    return cfg.get("recordings", [])
+
+
+@router.get("/{webinar_id}/meet-chat")
+def list_meet_chat_history(
+    webinar_id: str,
+    channel: str = Query("general", pattern="^(general|admin)$"),
+    page: Optional[int] = Query(None, ge=1),
+    limit: int = Query(20, ge=1, le=100),
+    date: Optional[str] = Query(None, max_length=10),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Retorna o histórico persistido do Chat Geral e Chat Admins da reunião (com paginação opcional)."""
+    if str(webinar_id).isdigit():
+        webinar = db.query(Webinar).filter(Webinar.id == int(webinar_id)).first()
+    else:
+        webinar = db.query(Webinar).filter(Webinar.slug == webinar_id).first()
+
+    if not webinar:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Webinar não encontrado.")
+
+    if current_user.role != "superadmin" and webinar.user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Acesso não autorizado a este webinar.")
+
+    if page is not None:
+        return get_meet_chat_history_paginated(
+            db,
+            webinar.id,
+            channel=channel,
+            page=page,
+            limit=limit,
+            date_filter=date,
+        )
+    return get_meet_chat_history_for_webinar(db, webinar.id)
+
+
+@router.delete("/{webinar_id}/meet-chat")
+def delete_meet_chat_history(
+    webinar_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Limpa todo o histórico salvo do chat da reunião."""
+    if str(webinar_id).isdigit():
+        webinar = db.query(Webinar).filter(Webinar.id == int(webinar_id)).first()
+    else:
+        webinar = db.query(Webinar).filter(Webinar.slug == webinar_id).first()
+
+    if not webinar:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Webinar não encontrado.")
+
+    if current_user.role != "superadmin" and webinar.user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Acesso não autorizado a este webinar.")
+
+    deleted = clear_meet_chat_history_for_webinar(db, webinar.id)
+    return {"status": "ok", "deleted": deleted}
+
+
+@router.post("/public/{slug}/chat-messages", status_code=status.HTTP_201_CREATED)
+def capture_public_audience_chat_message(
+    slug: str,
+    payload: PublicAudienceChatCreate,
+    db: Session = Depends(get_db),
+):
+    """Persiste mensagens reais enviadas pelos espectadores durante transmissões gravadas/evergreen."""
+    saved = save_meet_chat_message(
+        db=db,
+        slug=slug,
+        payload={
+            "type": "chat_message",
+            "user_name": payload.author_name.strip(),
+            "phone": (payload.author_phone or "").strip(),
+            "text": payload.text.strip(),
+        },
+        default_phone=(payload.author_phone or "").strip(),
+    )
+    if not saved:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Webinar não encontrado.")
+    return {"status": "ok", "id": saved.message_uid}
+
+
+@router.post("/public/{slug}/recording-upload-url")
+def get_meeting_recording_upload_url(
+    slug: str,
+    payload: PresignedUploadRequest,
+    db: Session = Depends(get_db),
+):
+    """Gera URL pré-assinada do Backblaze B2 para upload automático da gravação do Meet."""
+    webinar = db.query(Webinar).filter(Webinar.slug == slug).first()
+    if not webinar:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sala não encontrada.")
+
+    if not is_b2_configured():
+        return {"b2_configured": False, "upload_url": None, "public_url": None, "s3_key": None}
+
+    try:
+        url_data = generate_b2_video_upload_url(payload.filename, payload.content_type)
+        return {"b2_configured": True, **url_data}
+    except Exception as e:
+        logger.warning(f"Falha ao gerar URL B2 para gravação da sala {slug}: {e}")
+        return {"b2_configured": False, "upload_url": None, "public_url": None, "s3_key": None}
+
+
+@router.post("/public/{slug}/recordings", status_code=status.HTTP_201_CREATED)
+def save_meeting_recording(
+    slug: str,
+    payload: Dict[str, Any],
+    db: Session = Depends(get_db),
+):
+    """Registra uma gravação finalizada do LiveFlow Meet nas configurações do webinar."""
+    webinar = db.query(Webinar).filter(Webinar.slug == slug).first()
+    if not webinar:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sala não encontrada.")
+
+    cfg = dict(webinar.landing_page_config or {})
+    recordings = list(cfg.get("recordings", []))
+    new_rec = {
+        "id": payload.get("id") or f"rec-{int(datetime.now(timezone.utc).timestamp())}",
+        "title": payload.get("title") or f"Gravação - {webinar.title}",
+        "video_url": payload.get("video_url") or "",
+        "s3_key": payload.get("s3_key") or "",
+        "duration_seconds": int(payload.get("duration_seconds") or 0),
+        "file_size_bytes": int(payload.get("file_size_bytes") or 0),
+        "recorded_by": payload.get("recorded_by") or "Host",
+        "storage": "backblaze_b2" if payload.get("s3_key") else "local",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    recordings.insert(0, new_rec)
+    cfg["recordings"] = recordings
+    webinar.landing_page_config = cfg
+    flag_modified(webinar, "landing_page_config")
+
+    if new_rec["video_url"] and new_rec["s3_key"]:
+        webinar.video_url = new_rec["video_url"]
+        webinar.video_s3_key = new_rec["s3_key"]
+
+    db.commit()
+    db.refresh(webinar)
+    logger.info(f"[LiveFlow Meet] Gravação registrada na sala '{slug}': {new_rec['id']} (s3_key={new_rec['s3_key']})")
+    return new_rec
+
+
+@router.patch("/{webinar_id}/recordings/{recording_id}")
+def rename_meeting_recording(
+    webinar_id: str,
+    recording_id: str,
+    payload: Dict[str, Any],
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Renomeia o título de uma gravação armazenada nas configurações do webinar."""
+    if str(webinar_id).isdigit():
+        webinar = db.query(Webinar).filter(Webinar.id == int(webinar_id)).first()
+    else:
+        webinar = db.query(Webinar).filter(Webinar.slug == webinar_id).first()
+
+    if not webinar:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Webinar não encontrado.")
+
+    if current_user.role != "superadmin" and webinar.user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Acesso não autorizado a este webinar.")
+
+    new_title = str(payload.get("title") or "").strip()
+    if not new_title:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Informe um nome válido para a gravação.")
+
+    cfg = dict(webinar.landing_page_config or {})
+    recordings = list(cfg.get("recordings", []))
+    updated_rec = None
+    for rec in recordings:
+        if rec.get("id") == recording_id:
+            rec["title"] = new_title[:120]
+            updated_rec = rec
+            break
+
+    if not updated_rec:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Gravação não encontrada.")
+
+    cfg["recordings"] = recordings
+    webinar.landing_page_config = cfg
+    flag_modified(webinar, "landing_page_config")
+    db.commit()
+    logger.info(f"[LiveFlow Meet] Gravação '{recording_id}' renomeada para '{new_title}' (webinar_id={webinar.id}).")
+    return updated_rec
+
+
+@router.delete("/{webinar_id}/recordings/{recording_id}")
+def delete_meeting_recording(
+    webinar_id: str,
+    recording_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Exclui uma gravação da reunião tanto do banco de dados quanto do bucket Backblaze B2."""
+    if str(webinar_id).isdigit():
+        webinar = db.query(Webinar).filter(Webinar.id == int(webinar_id)).first()
+    else:
+        webinar = db.query(Webinar).filter(Webinar.slug == webinar_id).first()
+
+    if not webinar:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Webinar não encontrado.")
+
+    if current_user.role != "superadmin" and webinar.user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Acesso não autorizado a este webinar.")
+
+    cfg = dict(webinar.landing_page_config or {})
+    recordings = list(cfg.get("recordings", []))
+    target_rec = next((rec for rec in recordings if rec.get("id") == recording_id), None)
+    if not target_rec:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Gravação não encontrada.")
+
+    s3_key = target_rec.get("s3_key") or ""
+    b2_deleted = False
+    if s3_key:
+        try:
+            b2_deleted = delete_b2_video_object(s3_key)
+        except RuntimeError as e:
+            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
+
+    remaining = [rec for rec in recordings if rec.get("id") != recording_id]
+    cfg["recordings"] = remaining
+    webinar.landing_page_config = cfg
+    flag_modified(webinar, "landing_page_config")
+
+    if s3_key and webinar.video_s3_key == s3_key:
+        next_with_s3 = next((rec for rec in remaining if rec.get("s3_key")), None)
+        webinar.video_s3_key = next_with_s3.get("s3_key") if next_with_s3 else None
+        webinar.video_url = next_with_s3.get("video_url") if next_with_s3 else None
+
+    db.commit()
+    logger.info(
+        f"[LiveFlow Meet] Gravação '{recording_id}' excluída (webinar_id={webinar.id}, s3_key={s3_key}, b2_deleted={b2_deleted})."
+    )
+    return {
+        "status": "ok",
+        "deleted_id": recording_id,
+        "b2_deleted": b2_deleted,
+        "s3_key": s3_key,
+    }
 
 
 # =========================================================================
@@ -362,32 +672,166 @@ def submit_public_chat_message(
     return chat_message
 
 
+@router.post("/public/{slug}/livekit-token")
+def issue_livekit_room_token(
+    slug: str,
+    payload: Dict[str, Any],
+    db: Session = Depends(get_db),
+):
+    """Emite token JWT do LiveKit SFU quando configurado; caso contrário informa fallback P2P."""
+    webinar = db.query(Webinar).filter(Webinar.slug == slug).first()
+    if not webinar:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sala não encontrada.")
+
+    peer_id = str(payload.get("peer_id") or "").strip()
+    if not peer_id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="peer_id é obrigatório.")
+
+    user_name = str(payload.get("user_name") or "Participante").strip()[:120]
+    if not is_livekit_configured():
+        return {"enabled": False, "url": None, "token": None, "room": slug, "identity": peer_id}
+
+    return create_livekit_token(room_name=slug, identity=peer_id, participant_name=user_name)
+
+
+def _resolve_ws_peer_phone(app: Any, slug: str, lead_id: Optional[str], user_name: str) -> str:
+    """Busca o telefone do inscrito usando sessão curta para não reter conexão do pool no WebSocket."""
+    try:
+        with open_db_session(app) as db:
+            if lead_id and str(lead_id).isdigit():
+                att = db.query(WebinarAttendee).filter(WebinarAttendee.id == int(lead_id)).first()
+                if att and att.phone:
+                    return att.phone
+            if user_name:
+                wb = db.query(Webinar).filter(Webinar.slug == slug).first()
+                if wb:
+                    att = (
+                        db.query(WebinarAttendee)
+                        .filter(WebinarAttendee.webinar_id == wb.id, WebinarAttendee.name == user_name)
+                        .order_by(WebinarAttendee.id.desc())
+                        .first()
+                    )
+                    if att and att.phone:
+                        return att.phone
+    except Exception as exc:
+        logger.warning(f"[WebRTC WS] Erro ao resolver telefone do participante '{user_name}' na sala '{slug}': {exc}")
+    return ""
+
+
+def _load_ws_chat_history(app: Any, slug: str, include_admin: bool):
+    """Carrega o histórico do chat do Meet usando sessão curta de banco."""
+    with open_db_session(app) as db:
+        return get_meet_chat_history_by_slug(db, slug, include_admin=include_admin)
+
+
+def _save_ws_chat_message(app: Any, slug: str, payload: Dict[str, Any], default_phone: str):
+    """Persiste uma mensagem do chat do Meet usando sessão curta de banco."""
+    with open_db_session(app) as db:
+        return save_meet_chat_message(db, slug, payload, default_phone=default_phone)
+
+
+def _toggle_ws_chat_reaction(app: Any, slug: str, message_uid: Any, emoji: Any, actor: Any) -> bool:
+    """Alterna uma reação em mensagem do chat do Meet usando sessão curta de banco."""
+    with open_db_session(app) as db:
+        return toggle_meet_chat_reaction(db, slug, message_uid, emoji, actor)
+
+
 @router.websocket("/public/{slug}/ws")
 async def live_meeting_signaling_ws(
     websocket: WebSocket,
     slug: str,
     peer_id: str = None,
     user_name: str = "Participante",
+    lead_id: str = None,
+    phone: str = "",
 ):
     """
     Endpoint WebSocket de sinalização WebRTC para reuniões ao vivo multi-participantes (LiveFlow Meet).
     Coordena troca de ofertas/respostas SDP, candidatos ICE e chat em tempo real.
+    Utiliza sessões curtas via threadpool para não prender conexões do pool nem bloquear o event loop.
     """
     if not peer_id:
         await websocket.close(code=1008)
         return
 
-    existing_peers = await meeting_signaling.connect(slug, peer_id, user_name, websocket)
+    ws_app = websocket.app
+    resolved_phone = (phone or "").strip()
+    if not resolved_phone and ((lead_id and str(lead_id).isdigit()) or user_name):
+        resolved_phone = await asyncio.to_thread(_resolve_ws_peer_phone, ws_app, slug, lead_id, user_name)
 
-    # Envia lista de participantes já conectados
+    existing_peers = await meeting_signaling.connect(slug, peer_id, user_name, websocket, phone=resolved_phone)
+    is_first_user = len(existing_peers) == 0
+    general_history, admin_history = await asyncio.to_thread(_load_ws_chat_history, ws_app, slug, is_first_user)
+
+    # Envia lista de participantes já conectados, histórico do chat e se este peer é o 1º usuário (Super Admin)
     await websocket.send_json({
         "type": "room_peers",
         "peers": existing_peers,
+        "phone": resolved_phone,
+        "is_super_admin": is_first_user,
+        "is_admin": is_first_user,
+        "can_share_screen": is_first_user,
+        "room_started_at": meeting_signaling.get_room_started_at_ms(slug),
+        "chat_history": general_history,
+        "admin_chat_history": admin_history,
     })
 
     try:
         while True:
             data = await websocket.receive_json()
+            msg_type = data.get("type")
+            if msg_type == "admin_role" and data.get("target_peer"):
+                is_promoted = bool(data.get("is_admin"))
+                meeting_signaling.set_peer_admin(slug, data["target_peer"], is_promoted)
+                await meeting_signaling.broadcast(
+                    slug,
+                    {**data, "from_peer": peer_id},
+                    exclude_peer_id=peer_id,
+                )
+                if is_promoted:
+                    _, promoted_admin_history = await asyncio.to_thread(_load_ws_chat_history, ws_app, slug, True)
+                    if promoted_admin_history:
+                        await meeting_signaling.relay_to_peer(
+                            slug,
+                            data["target_peer"],
+                            {"type": "admin_chat_history_sync", "messages": promoted_admin_history},
+                        )
+                continue
+            if msg_type == "screen_share_permission" and data.get("target_peer"):
+                if meeting_signaling.is_peer_moderator(slug, peer_id):
+                    allowed = bool(data.get("allowed"))
+                    meeting_signaling.set_peer_screen_share_permission(slug, data["target_peer"], allowed)
+                    await meeting_signaling.broadcast(
+                        slug,
+                        {
+                            "type": "screen_share_permission",
+                            "target_peer": data["target_peer"],
+                            "allowed": allowed,
+                            "from_peer": peer_id,
+                        },
+                        exclude_peer_id=peer_id,
+                    )
+                continue
+            if msg_type == "transfer_super_admin" and data.get("target_peer"):
+                target_pid = data["target_peer"]
+                new_name = meeting_signaling.transfer_super_admin(slug, peer_id, target_pid)
+                await meeting_signaling.broadcast(
+                    slug,
+                    {
+                        "type": "super_admin_transferred",
+                        "new_super_admin_peer": target_pid,
+                        "previous_super_admin_peer": peer_id,
+                        "new_super_admin_name": new_name or data.get("target_name", "Participante"),
+                        "reason": "manual",
+                    },
+                    exclude_peer_id=peer_id,
+                )
+                continue
+            if msg_type == "end_meeting_for_all":
+                closed = await meeting_signaling.close_room_by_host(slug, peer_id)
+                if closed:
+                    break
+                continue
             to_peer = data.get("to_peer")
 
             # Se for SDP Offer, Answer ou ICE Candidate direcionado a um peer
@@ -398,6 +842,19 @@ async def live_meeting_signaling_ws(
                     {**data, "from_peer": peer_id},
                 )
             else:
+                if msg_type == "media_state":
+                    meeting_signaling.update_peer_media_state(slug, peer_id, data)
+                elif msg_type in ("chat_message", "admin_chat_message"):
+                    await asyncio.to_thread(_save_ws_chat_message, ws_app, slug, data, resolved_phone)
+                elif msg_type == "chat_reaction":
+                    await asyncio.to_thread(
+                        _toggle_ws_chat_reaction,
+                        ws_app,
+                        slug,
+                        data.get("message_id"),
+                        data.get("emoji"),
+                        data.get("from_peer") or peer_id,
+                    )
                 # Broadcast para a sala (ex: chat em tempo real na reunião)
                 await meeting_signaling.broadcast(
                     slug,

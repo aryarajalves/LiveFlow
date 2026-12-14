@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import { Plus, Trash2, Clock, ShieldCheck, User } from 'lucide-react';
+import PaginationBar from './PaginationBar';
 
-export default function WebinarChatTimelineEditor({ messages = [], onChange }) {
+export default function WebinarChatTimelineEditor({ messages = [], onChange, pageSize = 10 }) {
   const [minInput, setMinInput] = useState('');
   const [secInput, setSecInput] = useState('');
   const [authorInput, setAuthorInput] = useState('');
   const [textInput, setTextInput] = useState('');
   const [isModerator, setIsModerator] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
 
   const formatOffset = (seconds) => {
     const m = Math.floor(seconds / 60);
@@ -47,6 +49,10 @@ export default function WebinarChatTimelineEditor({ messages = [], onChange }) {
     const updated = messages.filter((m) => m.id !== id);
     onChange(updated);
   };
+
+  const totalPages = Math.max(1, Math.ceil(messages.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedMessages = messages.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   return (
     <div className="chat-timeline-editor" data-testid="chat-timeline-editor">
@@ -158,34 +164,44 @@ export default function WebinarChatTimelineEditor({ messages = [], onChange }) {
             Nenhum comentário programado ainda. Adicione o primeiro comentário acima!
           </div>
         ) : (
-          messages.map((msg) => (
-            <div key={msg.id} className="timeline-message-row" data-testid={`timeline-item-${msg.id}`}>
-              <div className="timeline-timestamp-pill">
-                <Clock size={12} />
-                <span>{formatOffset(msg.offset)}</span>
-              </div>
-              <div className="timeline-content">
-                <div className="timeline-author">
-                  <span>{msg.author}</span>
-                  {msg.isModerator && (
-                    <span className="moderator-tag">
-                      <ShieldCheck size={11} /> Suporte
-                    </span>
-                  )}
+          <>
+            {paginatedMessages.map((msg) => (
+              <div key={msg.id} className="timeline-message-row" data-testid={`timeline-item-${msg.id}`}>
+                <div className="timeline-timestamp-pill">
+                  <Clock size={12} />
+                  <span>{formatOffset(msg.offset)}</span>
                 </div>
-                <p className="timeline-text">{msg.text}</p>
+                <div className="timeline-content">
+                  <div className="timeline-author">
+                    <span>{msg.author}</span>
+                    {msg.isModerator && (
+                      <span className="moderator-tag">
+                        <ShieldCheck size={11} /> Suporte
+                      </span>
+                    )}
+                  </div>
+                  <p className="timeline-text">{msg.text}</p>
+                </div>
+                <button
+                  type="button"
+                  className="btn-delete-timeline-item"
+                  onClick={() => handleDeleteMessage(msg.id)}
+                  title="Excluir mensagem"
+                  data-testid={`delete-script-message-${msg.id}`}
+                >
+                  <Trash2 size={15} />
+                </button>
               </div>
-              <button
-                type="button"
-                className="btn-delete-timeline-item"
-                onClick={() => handleDeleteMessage(msg.id)}
-                title="Excluir mensagem"
-                data-testid={`delete-script-message-${msg.id}`}
-              >
-                <Trash2 size={15} />
-              </button>
-            </div>
-          ))
+            ))}
+            <PaginationBar
+              page={safePage}
+              totalPages={totalPages}
+              totalItems={messages.length}
+              onPrev={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              onNext={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              testIdPrefix="timeline-chat"
+            />
+          </>
         )}
       </div>
     </div>

@@ -1,56 +1,188 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Send, MessageSquare, ArrowDown, ShieldCheck, PanelRightClose } from 'lucide-react';
+import { Send, MessageSquare, ArrowDown, ShieldCheck, PanelRightClose, Lock, CornerDownRight } from 'lucide-react';
+import ChatThreadModal, { CompactReactionsBar } from './ChatThreadModal';
+
+const EMPTY_LIST = [];
+
+const formatBrasiliaFullDateTime = (ts) => {
+  try {
+    const d = ts ? new Date(ts) : new Date();
+    return d.toLocaleString('pt-BR', {
+      timeZone: 'America/Sao_Paulo',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).replace(',', ' às');
+  } catch {
+    return '';
+  }
+};
+
+const formatBrasiliaShortTime = (ts) => {
+  try {
+    const d = ts ? new Date(ts) : new Date();
+    return d.toLocaleTimeString('pt-BR', {
+      timeZone: 'America/Sao_Paulo',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return '';
+  }
+};
+
+const formatBrasiliaDateKey = (ts) => {
+  try {
+    const d = ts ? new Date(ts) : new Date();
+    return d.toLocaleDateString('pt-BR', {
+      timeZone: 'America/Sao_Paulo',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    });
+  } catch {
+    return '';
+  }
+};
+
+const formatBrasiliaShortDateTime = (ts) => {
+  try {
+    const d = ts ? new Date(ts) : new Date();
+    const datePart = d.toLocaleDateString('pt-BR', {
+      timeZone: 'America/Sao_Paulo',
+      day: '2-digit',
+      month: '2-digit',
+    });
+    const timePart = formatBrasiliaShortTime(d);
+    return timePart ? `${datePart} · ${timePart}` : datePart;
+  } catch {
+    return '';
+  }
+};
+
+const formatBrasiliaDateBadge = (ts) => {
+  const dateKey = formatBrasiliaDateKey(ts);
+  if (!dateKey) return '';
+  const now = Date.now();
+  const todayKey = formatBrasiliaDateKey(now);
+  const yesterdayKey = formatBrasiliaDateKey(now - 86400000);
+  if (dateKey === todayKey) return `Hoje · ${dateKey}`;
+  if (dateKey === yesterdayKey) return `Ontem · ${dateKey}`;
+  return dateKey;
+};
 
 export default function WebinarChat({
   currentTime = 0,
-  scriptedMessages = [],
+  scriptedMessages = EMPTY_LIST,
   userName = 'Participante',
   chatTitle = 'Chat da Transmissão',
   isLiveMeeting = false,
-  externalMessages = [],
+  externalMessages = EMPTY_LIST,
   onSendExternalMessage,
+  canAccessAdminChat = false,
+  adminMessages = EMPTY_LIST,
+  onSendAdminMessage,
+  onReactMessage,
   onToggleCollapse,
+  onRecordedUserMessage,
 }) {
   const [messages, setMessages] = useState([]);
   const [inputMessage, setInputMessage] = useState('');
   const [userScrolledUp, setUserScrolledUp] = useState(false);
+  const [activeChatTab, setActiveChatTab] = useState('public'); // 'public' | 'admin'
+  const [activeThreadParentId, setActiveThreadParentId] = useState(null);
+  const [localReactions, setLocalReactions] = useState({});
   const chatListRef = useRef(null);
+
+  useEffect(() => {
+    if (!canAccessAdminChat && activeChatTab === 'admin') {
+      setActiveChatTab('public');
+      setActiveThreadParentId(null);
+    }
+  }, [canAccessAdminChat, activeChatTab]);
 
   const liveFormattedMessages = (externalMessages || []).map((m) => ({
     id: m.id,
+    parentId: m.parentId || null,
+    reactions: m.reactions,
     author: m.authorName || 'Participante',
+    authorPhone: m.authorPhone || '',
     text: m.text,
     isUser: m.isMe,
-    createdAt: new Date(m.timestamp).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+    shortTime: formatBrasiliaShortTime(m.timestamp),
+    shortDateTime: formatBrasiliaShortDateTime(m.timestamp),
+    dateKey: formatBrasiliaDateKey(m.timestamp),
+    dateBadge: formatBrasiliaDateBadge(m.timestamp),
+    fullDateTime: formatBrasiliaFullDateTime(m.timestamp),
   }));
 
-  const activeMessages = isLiveMeeting ? liveFormattedMessages : messages;
+  const adminFormattedMessages = (adminMessages || []).map((m) => ({
+    id: m.id,
+    parentId: m.parentId || null,
+    reactions: m.reactions,
+    author: m.authorName || 'Admin',
+    authorPhone: m.authorPhone || '',
+    text: m.text,
+    isUser: m.isMe,
+    isModerator: true,
+    shortTime: formatBrasiliaShortTime(m.timestamp),
+    shortDateTime: formatBrasiliaShortDateTime(m.timestamp),
+    dateKey: formatBrasiliaDateKey(m.timestamp),
+    dateBadge: formatBrasiliaDateBadge(m.timestamp),
+    fullDateTime: formatBrasiliaFullDateTime(m.timestamp),
+  }));
+
+  const isAdminTab = isLiveMeeting && canAccessAdminChat && activeChatTab === 'admin';
+  const activeMessages = isLiveMeeting
+    ? (isAdminTab ? adminFormattedMessages : liveFormattedMessages)
+    : messages;
+
+  const rootMessages = activeMessages.filter((m) => !m.parentId);
+  const getRepliesFor = (parentId) => activeMessages.filter((m) => m.parentId === parentId);
+  const activeThreadParent = activeThreadParentId
+    ? rootMessages.find((m) => m.id === activeThreadParentId) || null
+    : null;
+
+  const handleToggleReaction = (msg, emoji) => {
+    if (onReactMessage) {
+      onReactMessage(msg.id, emoji, isAdminTab);
+    }
+    if (msg.reactions === undefined) {
+      setLocalReactions((prev) => {
+        const msgReacts = prev[msg.id] || {};
+        const users = msgReacts[emoji] || [];
+        const nextUsers = users.includes('local') ? users.filter((u) => u !== 'local') : [...users, 'local'];
+        return { ...prev, [msg.id]: { ...msgReacts, [emoji]: nextUsers } };
+      });
+    }
+  };
+
+  const getReactionCount = (msg, emoji) => {
+    const source = msg.reactions !== undefined ? msg.reactions : (localReactions[msg.id] || {});
+    return source && source[emoji] ? source[emoji].length : 0;
+  };
 
   // Monitora a linha do tempo do vídeo e libera mensagens do roteiro no momento exato
   useEffect(() => {
-    // Encontra mensagens do roteiro que já deveriam ter aparecido até o currentTime
+    if (isLiveMeeting) return;
     const pastScripted = scriptedMessages.filter((msg) => msg.offset <= currentTime);
 
     setMessages((prev) => {
-      // Mensagens enviadas pelo próprio usuário devem ser mantidas
-      const userSent = prev.filter((m) => m.isUser);
-      // Evita duplicatas de mensagens do roteiro por ID
+      if (prev.length === 0 && pastScripted.length === 0) return prev;
       const scriptIds = new Set(pastScripted.map((m) => m.id));
       const filteredPrev = prev.filter((m) => !scriptIds.has(m.id) && m.isUser);
-      
-      const combined = [...pastScripted, ...filteredPrev].sort((a, b) => a.offset - b.offset);
-      return combined;
+      return [...pastScripted, ...filteredPrev].sort((a, b) => a.offset - b.offset);
     });
-  }, [currentTime, scriptedMessages]);
+  }, [currentTime, scriptedMessages, isLiveMeeting]);
 
-  // Auto-scroll para a última mensagem caso o usuário não tenha rolado para cima
   useEffect(() => {
     if (!userScrolledUp && chatListRef.current) {
       chatListRef.current.scrollTop = chatListRef.current.scrollHeight;
     }
   }, [activeMessages, userScrolledUp]);
 
-  // Detecta rolagem manual do usuário
   const handleScroll = () => {
     if (!chatListRef.current) return;
     const { scrollTop, scrollHeight, clientHeight } = chatListRef.current;
@@ -60,35 +192,47 @@ export default function WebinarChat({
 
   const scrollToBottom = () => {
     if (chatListRef.current) {
-      chatListRef.current.scrollTo({
-        top: chatListRef.current.scrollHeight,
-        behavior: 'smooth',
-      });
+      chatListRef.current.scrollTo({ top: chatListRef.current.scrollHeight, behavior: 'smooth' });
       setUserScrolledUp(false);
     }
+  };
+
+  const sendMessageWithParent = (text, parentId = null) => {
+    if (!text || !text.trim()) return;
+    if (isAdminTab && onSendAdminMessage) {
+      onSendAdminMessage(text.trim(), parentId);
+      return;
+    }
+    if (onSendExternalMessage) {
+      onSendExternalMessage(text.trim(), parentId);
+      return;
+    }
+    const now = Date.now();
+    if (onRecordedUserMessage) {
+      onRecordedUserMessage(text.trim(), currentTime);
+    }
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `user-${now}`,
+        parentId,
+        offset: currentTime,
+        author: userName,
+        text: text.trim(),
+        isUser: true,
+        shortTime: formatBrasiliaShortTime(now),
+        shortDateTime: formatBrasiliaShortDateTime(now),
+        dateKey: formatBrasiliaDateKey(now),
+        dateBadge: formatBrasiliaDateBadge(now),
+        fullDateTime: formatBrasiliaFullDateTime(now),
+      },
+    ]);
   };
 
   const handleSendMessage = (e) => {
     e.preventDefault();
     if (!inputMessage.trim()) return;
-
-    if (onSendExternalMessage) {
-      onSendExternalMessage(inputMessage.trim());
-      setInputMessage('');
-      setUserScrolledUp(false);
-      return;
-    }
-
-    const newMessage = {
-      id: `user-${Date.now()}`,
-      offset: currentTime,
-      author: userName,
-      text: inputMessage.trim(),
-      isUser: true,
-      createdAt: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
-    };
-
-    setMessages((prev) => [...prev, newMessage]);
+    sendMessageWithParent(inputMessage.trim(), null);
     setInputMessage('');
     setUserScrolledUp(false);
   };
@@ -116,45 +260,133 @@ export default function WebinarChat({
         </div>
       </div>
 
+      {isLiveMeeting && canAccessAdminChat && (
+        <div className="chat-channel-tabs" data-testid="chat-channel-tabs">
+          <button
+            type="button"
+            className={`chat-channel-tab ${activeChatTab === 'public' ? 'active' : ''}`}
+            onClick={() => { setActiveChatTab('public'); setActiveThreadParentId(null); }}
+            data-testid="tab-chat-public"
+          >
+            Chat Geral
+          </button>
+          <button
+            type="button"
+            className={`chat-channel-tab admin-tab ${activeChatTab === 'admin' ? 'active' : ''}`}
+            onClick={() => { setActiveChatTab('admin'); setActiveThreadParentId(null); }}
+            data-testid="tab-chat-admin"
+          >
+            <Lock size={12} />
+            <span>Chat Admins</span>
+          </button>
+        </div>
+      )}
+
       <div
         ref={chatListRef}
         className="chat-messages-list"
         onScroll={handleScroll}
         data-testid="chat-messages-list"
       >
-        {activeMessages.length === 0 ? (
+        {rootMessages.length === 0 ? (
           <div className="chat-empty-state">
             <p>
-              {isLiveMeeting || scriptedMessages.length === 0
+              {isAdminTab
+                ? 'Chat exclusivo para Dono da Sala e Admins. As mensagens aqui não são visíveis para convidados.'
+                : isLiveMeeting || scriptedMessages.length === 0
                 ? 'O chat da reunião está aberto! Envie mensagens para os participantes.'
                 : 'O chat está aberto! Deixe seu comentário ou tire suas dúvidas com o apresentador.'}
             </p>
           </div>
         ) : (
-          activeMessages.map((msg) => (
-            <div
-              key={msg.id}
-              className={`chat-message-item ${msg.isUser ? 'chat-message-user' : ''} ${
-                msg.isModerator ? 'chat-message-moderator' : ''
-              }`}
-              data-testid={`chat-message-${msg.id}`}
-            >
-              <div className="chat-author-line">
-                <span className="chat-author-name">{msg.author}</span>
-                {msg.isModerator && (
-                  <span className="moderator-badge">
-                    <ShieldCheck size={12} /> Moderador
-                  </span>
+          rootMessages.map((msg, idx) => {
+            const replies = getRepliesFor(msg.id);
+            const prevDateKey = idx > 0 ? rootMessages[idx - 1].dateKey : '';
+            const showDateDivider = Boolean(msg.dateKey && msg.dateKey !== prevDateKey);
+            return (
+              <React.Fragment key={msg.id}>
+                {showDateDivider && (
+                  <div className="chat-date-divider" data-testid={`chat-date-divider-${msg.dateKey}`}>
+                    <span>{msg.dateBadge}</span>
+                  </div>
                 )}
-                {msg.isUser && <span className="user-self-badge">Você</span>}
+              <div
+                className={`chat-message-item ${msg.isUser ? 'chat-message-user' : ''} ${
+                  msg.isModerator ? 'chat-message-moderator' : ''
+                }`}
+                data-testid={`chat-message-${msg.id}`}
+              >
+                {/* Linha 1: Nome + Badges + Data e Horário (Data completa no hover/title) */}
+                <div className="chat-author-line">
+                  <span className="chat-author-name">{msg.author}</span>
+                  {msg.isModerator && (
+                    <span className="moderator-badge">
+                      <ShieldCheck size={12} /> Moderador
+                    </span>
+                  )}
+                  {msg.isUser && <span className="user-self-badge">Você</span>}
+                  {(msg.shortDateTime || msg.shortTime) && (
+                    <span
+                      className="chat-message-time"
+                      title={msg.fullDateTime}
+                      data-testid={`chat-time-${msg.id}`}
+                    >
+                      {msg.shortDateTime || msg.shortTime}
+                    </span>
+                  )}
+                </div>
+
+                {/* Linha 2 discreta: WhatsApp em linha própria apenas para outros participantes (não polui "Você") */}
+                {canAccessAdminChat && !msg.isUser && msg.authorPhone && (
+                  <div className="chat-author-phone-line">
+                    <span className="chat-author-phone" data-testid={`chat-author-phone-${msg.id}`}>
+                      📱 {msg.authorPhone}
+                    </span>
+                  </div>
+                )}
+
+                <p className="chat-message-text">{msg.text}</p>
+
+                {/* Barra Compacta: Só reações ativas + botão 😊+ e botão Responder (abre Popup) */}
+                <div className="chat-message-actions">
+                  <CompactReactionsBar
+                    msg={msg}
+                    getReactionCount={getReactionCount}
+                    onToggleReaction={handleToggleReaction}
+                  />
+                  <button
+                    type="button"
+                    className="chat-reply-trigger-btn"
+                    onClick={() => setActiveThreadParentId(msg.id)}
+                    data-testid={`btn-reply-${msg.id}`}
+                    title="Responder na thread"
+                  >
+                    <CornerDownRight size={12} />
+                    <span>Responder</span>
+                  </button>
+                </div>
+
+                {/* Texto indicando quantidade de respostas que abre o Popup da Thread */}
+                {replies.length > 0 && (
+                  <button
+                    type="button"
+                    className="chat-thread-count-link"
+                    onClick={() => setActiveThreadParentId(msg.id)}
+                    data-testid={`btn-open-thread-${msg.id}`}
+                  >
+                    <CornerDownRight size={12} />
+                    <span>
+                      {replies.length} {replies.length === 1 ? 'resposta' : 'respostas'}
+                    </span>
+                  </button>
+                )}
               </div>
-              <p className="chat-message-text">{msg.text}</p>
-            </div>
-          ))
+              </React.Fragment>
+            );
+          })
         )}
       </div>
 
-      {/* Botão flutuante para descer o chat quando novas mensagens chegam */}
       {userScrolledUp && (
         <button
           type="button"
@@ -188,6 +420,19 @@ export default function WebinarChat({
           <Send size={16} />
         </button>
       </form>
+
+      {/* Popup Centralizado da Thread de Respostas */}
+      {activeThreadParent && (
+        <ChatThreadModal
+          parentMessage={activeThreadParent}
+          replies={getRepliesFor(activeThreadParent.id)}
+          canAccessAdminChat={canAccessAdminChat}
+          getReactionCount={getReactionCount}
+          onToggleReaction={handleToggleReaction}
+          onSendReply={(text, parentId) => sendMessageWithParent(text, parentId)}
+          onClose={() => setActiveThreadParentId(null)}
+        />
+      )}
     </div>
   );
 }

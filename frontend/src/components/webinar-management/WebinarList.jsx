@@ -1,15 +1,42 @@
-import React, { useState } from 'react';
-import { Search, Plus, Play, Edit3, Trash2, Clock, Users, ExternalLink } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Search, Plus, Play, Edit3, Trash2, Clock, Users, Copy, Check, ChevronLeft, ChevronRight } from 'lucide-react';
 
 export default function WebinarList({
   webinars = [],
+  pageSize = 6,
   onOpenLive,
   onEdit,
   onDeletePrompt,
   onCreateNew,
+  onCopyLink,
 }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState('all'); // 'all' | 'active' | 'draft'
+  const [copiedId, setCopiedId] = useState(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(pageSize);
+
+  useEffect(() => {
+    setItemsPerPage(pageSize);
+  }, [pageSize]);
+
+  const handleCopyLink = async (item) => {
+    const fullUrl = `${window.location.origin}/live?slug=${item.slug}`;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(fullUrl);
+      }
+      setCopiedId(item.id);
+      if (onCopyLink) {
+        onCopyLink(fullUrl, item);
+      }
+      setTimeout(() => {
+        setCopiedId((prev) => (prev === item.id ? null : prev));
+      }, 2000);
+    } catch {
+      // Silencia falha de clipboard em ambientes sem permissão
+    }
+  };
 
   const filtered = webinars.filter((item) => {
     const matchesSearch =
@@ -18,6 +45,18 @@ export default function WebinarList({
     const matchesStatus = filterStatus === 'all' || item.status === filterStatus;
     return matchesSearch && matchesStatus;
   });
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, filterStatus, itemsPerPage]);
+
+  const pageSizeOptions = Array.from(new Set([6, 9, 12, pageSize])).sort((a, b) => a - b);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIndex = (safePage - 1) * itemsPerPage;
+  const paginatedWebinars = filtered.slice(startIndex, startIndex + itemsPerPage);
+  const showingStart = startIndex + 1;
+  const showingEnd = Math.min(startIndex + itemsPerPage, filtered.length);
 
   const getScheduleLabel = (type) => {
     switch (type) {
@@ -97,8 +136,9 @@ export default function WebinarList({
           </button>
         </div>
       ) : (
-        <div className="webinars-grid" data-testid="webinars-grid">
-          {filtered.map((item) => (
+        <>
+          <div className="webinars-grid" data-testid="webinars-grid">
+            {paginatedWebinars.map((item) => (
             <div key={item.id} className="webinar-card" data-testid={`webinar-card-${item.id}`}>
               <div className="webinar-card-header">
                 <span
@@ -137,18 +177,30 @@ export default function WebinarList({
                 <div className="card-slug-line">
                   <span className="slug-prefix">Link da sala: </span>
                   <code className="slug-tag">/live?slug={item.slug}</code>
+                  <button
+                    type="button"
+                    className={`btn-copy-slug ${copiedId === item.id ? 'copied' : ''}`}
+                    onClick={() => handleCopyLink(item)}
+                    title="Copiar link de acesso"
+                    data-testid={`copy-link-btn-${item.id}`}
+                  >
+                    {copiedId === item.id ? <Check size={13} /> : <Copy size={13} />}
+                    <span>{copiedId === item.id ? 'Copiado!' : 'Copiar'}</span>
+                  </button>
                 </div>
 
-                <div className="card-meta-row">
-                  <div className="meta-item">
-                    <Clock size={14} />
-                    <span>{item.durationMinutes} min de live</span>
+                {!(item.transmissionType === 'live_meeting' || item.transmissionType === 'google_meet') && (
+                  <div className="card-meta-row" data-testid={`card-meta-${item.id}`}>
+                    <div className="meta-item">
+                      <Clock size={14} />
+                      <span>{item.durationMinutes} min de live</span>
+                    </div>
+                    <div className="meta-item">
+                      <Users size={14} />
+                      <span>~{item.baseViewers} espectadores</span>
+                    </div>
                   </div>
-                  <div className="meta-item">
-                    <Users size={14} />
-                    <span>~{item.baseViewers} espectadores</span>
-                  </div>
-                </div>
+                )}
               </div>
 
               <div className="webinar-card-footer">
@@ -196,6 +248,61 @@ export default function WebinarList({
             </div>
           ))}
         </div>
+
+          <div
+            className="webinars-pagination"
+            data-testid="webinars-pagination"
+          >
+            <div className="pagination-info-group">
+              <span className="pagination-summary" data-testid="webinars-pagination-summary">
+                Mostrando {showingStart}–{showingEnd} de {filtered.length}{' '}
+                {filtered.length === 1 ? 'webinar' : 'webinars'}
+              </span>
+              <label className="pagination-page-size">
+                <span>Por página:</span>
+                <select
+                  className="pagination-select"
+                  aria-label="Itens por página"
+                  data-testid="webinars-page-size-select"
+                  value={itemsPerPage}
+                  onChange={(e) => setItemsPerPage(Number(e.target.value))}
+                >
+                  {pageSizeOptions.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div className="pagination-controls">
+              <button
+                type="button"
+                className="pagination-nav-btn"
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                disabled={safePage <= 1}
+                data-testid="btn-webinars-prev-page"
+              >
+                <ChevronLeft size={15} />
+                <span>Anterior</span>
+              </button>
+              <span className="pagination-page-indicator" data-testid="webinars-page-indicator">
+                Página {safePage} de {totalPages}
+              </span>
+              <button
+                type="button"
+                className="pagination-nav-btn"
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                disabled={safePage >= totalPages}
+                data-testid="btn-webinars-next-page"
+              >
+                <span>Próxima</span>
+                <ChevronRight size={15} />
+              </button>
+            </div>
+          </div>
+      </>
       )}
     </div>
   );

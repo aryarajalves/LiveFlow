@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Camera, Trash2 } from 'lucide-react';
 
 export const COUNTRY_DDI_LIST = [
   { code: '55', flag: '🇧🇷', name: 'Brasil (+55)' },
@@ -26,6 +26,9 @@ export default function MeetPreJoinForm({
   setEmail,
   selectedDdi,
   setSelectedDdi,
+  avatarUrl = '',
+  onAvatarFileChange,
+  onRemoveAvatar,
   submitting,
   onSubmit,
 }) {
@@ -36,6 +39,98 @@ export default function MeetPreJoinForm({
       <h1 className="meet-join-title">Como quer participar?</h1>
 
       <form onSubmit={onSubmit} className="meet-join-form" data-testid="meet-join-form">
+        {/* Foto / Logo do Usuário (exibida quando a câmera estiver desligada) */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '12px',
+            padding: '10px 12px',
+            borderRadius: '10px',
+            background: '#f8fafc',
+            border: '1px solid #e2e8f0',
+            marginBottom: '6px',
+          }}
+        >
+          <div
+            style={{
+              width: '44px',
+              height: '44px',
+              borderRadius: '50%',
+              overflow: 'hidden',
+              background: '#e2e8f0',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            {avatarUrl ? (
+              <img
+                src={avatarUrl}
+                alt="Foto do usuário"
+                data-testid="meet-form-avatar-preview"
+                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+              />
+            ) : (
+              <Camera size={18} color="#64748b" />
+            )}
+          </div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: '12.5px', fontWeight: 600, color: '#1e293b' }}>
+              Sua foto ou logo (opcional)
+            </div>
+            <div style={{ fontSize: '11.5px', color: '#64748b' }}>
+              Aparece quando sua câmera estiver desligada
+            </div>
+          </div>
+          <label
+            style={{
+              padding: '6px 12px',
+              borderRadius: '8px',
+              background: '#1a73e8',
+              color: '#ffffff',
+              fontSize: '12px',
+              fontWeight: 600,
+              cursor: 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            {avatarUrl ? 'Trocar' : 'Subir foto'}
+            <input
+              type="file"
+              accept="image/*"
+              data-testid="input-meet-avatar"
+              style={{ display: 'none' }}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file && onAvatarFileChange) onAvatarFileChange(file);
+                e.target.value = '';
+              }}
+            />
+          </label>
+          {avatarUrl && onRemoveAvatar && (
+            <button
+              type="button"
+              onClick={onRemoveAvatar}
+              data-testid="btn-remove-meet-avatar"
+              title="Remover foto"
+              style={{
+                padding: '6px',
+                borderRadius: '8px',
+                border: '1px solid #cbd5e1',
+                background: '#ffffff',
+                color: '#ef4444',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+              }}
+            >
+              <Trash2 size={14} />
+            </button>
+          )}
+        </div>
+
         {/* Campo 1: Nome */}
         <div className="meet-input-wrapper">
           <label className="meet-field-label" htmlFor="meet-name-field">

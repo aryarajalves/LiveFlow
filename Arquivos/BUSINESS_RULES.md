@@ -54,9 +54,14 @@ Este documento centraliza as decisões e regras de domínio da plataforma **HotW
   - **Multi-participantes:** Múltiplas pessoas podem entrar e interagir simultaneamente na mesma chamada através do link do evento.
   - O badge do evento na listagem indica "LiveFlow Meet" e o botão de ação principal é "Entrar na Reunião".
   - **Sistema de Levantar as Mãos (Raise Hand):** Participantes podem acionar o botão de levantar a mão para solicitar a fala. Um indicador visual (badge ✋) é exibido no card do participante e na lista da reunião. O participante ou os moderadores podem abaixar a mão a qualquer momento.
-  - **Administradores da Live (Adms / Co-hosts):** O Superadmin e os criadores do webinar possuem status de Host. Eles podem promover qualquer participante a Administrador da live, concedendo poderes de moderação.
+  - **Administradores da Live (Adms / Co-hosts):** O 1º usuário a entrar na sala vazia torna-se o Super Admin (Host). Somente o Super Admin pode promover ou remover qualquer participante como Admin da Live (clicando no participante ou no botão Tornar Admin).
+  - **Visibilidade da Lista de Participantes, Chat de Admins e WhatsApp:** Apenas o Super Admin e os Admins da Live podem abrir/visualizar a lista de participantes (com paginação), acessar a aba exclusiva `Chat Admins` e visualizar o número de WhatsApp cadastrado pelos participantes tanto no chat quanto na lista de participantes.
   - **Moderação de Microfones:** O Superadmin e os Admins da live têm permissão para silenciar (mutar) ou solicitar ativação (desmutar) do microfone de qualquer usuário participante.
   - **Supressor de Ruído (Noise Suppression):** O motor de áudio WebRTC inclui filtros nativos de cancelamento de eco, ganho automático e supressão avançada de ruídos de fundo (com toggle no dock de controles).
+  - **Persistência e Histórico do Chat do Meet:**
+    - Todas as mensagens enviadas no `Chat Geral` e no `Chat Admins` (incluindo respostas em thread, reações com emoji, número de WhatsApp e horário de Brasília) são persistidas no banco de dados (`meet_chat_messages`).
+    - Ao entrar em uma reunião em andamento ou atualizar a página (`F5`), o histórico é carregado automaticamente no chat ao vivo (mantendo o `Chat Admins` restrito apenas a Admins e Super Admin).
+    - Nas configurações do evento (aba **Histórico do Chat**), o produtor pode visualizar ambos os canais em abas separadas, filtrar por data, exportar o conteúdo (`.txt` ou `.csv`) ou limpar o histórico mediante confirmação.
 
 ---
 

@@ -60,6 +60,13 @@ Registro de migrações e atualizações estruturais do banco de dados (PostgreS
 
 ---
 
+### [13/12/2026] - Painel de Auditoria da Plataforma (Saúde, SQL Profiler e UI Audit)
+- **Tabela Criada:**
+  - `system_health_audits`: Armazena histórico de auditorias manuais/agendadas (`trigger_type`, `status`, `triggered_by_user_id`, `duration_ms`, `error_count`, `warning_count`, `avg_db_query_ms`, `max_db_query_ms`, `total_sql_queries`, `issues_json`, `perf_metrics_json`, `created_at`).
+- **Script de Migração:** `backend/scripts/migrate_system_audit_table.py`
+
+---
+
 ### [11/11/2026] - Suporte a Reuniões ao Vivo via Google Meet (Tipo de Transmissão)
 - **Tabela Afetada:** `webinars`
 - **Novas Colunas:**
@@ -74,6 +81,13 @@ Registro de migrações e atualizações estruturais do banco de dados (PostgreS
 - **Nova Coluna:**
   - `active_session_id` (VARCHAR(100) NULL) — Identificador único (UUID) da sessão ativa do usuário. Ao realizar um novo login, o identificador é atualizado e o token emitido armazena essa `session_id`. Se uma sessão antiga tentar fazer requisições com um token divergente, é retornada a resposta HTTP 401 desconectando o dispositivo anterior imediatamente.
 - **Script de Migração:** `backend/scripts/add_user_active_session_column.py`
+
+---
+
+### [24/11/2026] - Persistência e Histórico do Chat ao Vivo (LiveFlow Meet)
+- **Tabela Criada:**
+  - `meet_chat_messages`: Armazena o histórico completo do chat das reuniões ao vivo (`id`, `webinar_id`, `message_uid`, `channel` (`'general'`/`'admin'`), `author_name`, `author_phone`, `text`, `parent_uid`, `reactions` JSON, `created_at_ms`, `created_at`).
+- **Script de Migração:** `backend/scripts/migrate_meet_chat_messages.py`
 
 
 

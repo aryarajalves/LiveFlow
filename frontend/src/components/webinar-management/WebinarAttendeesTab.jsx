@@ -1,32 +1,64 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Users, Search, Download, Phone, Mail, Calendar, ExternalLink, RefreshCw } from 'lucide-react';
+import { Users, Search, Download, Phone, Mail, Calendar, ExternalLink, RefreshCw, ChevronLeft, ChevronRight } from 'lucide-react';
 import './webinar-attendees.css';
 
-export default function WebinarAttendeesTab({ webinarId, webinarSlug }) {
+export default function WebinarAttendeesTab({ webinarId, webinarSlug, pageSize = 10 }) {
   const [attendees, setAttendees] = useState([]);
+  const [totalItems, setTotalItems] = useState(0);
+  const [serverTotalPages, setServerTotalPages] = useState(1);
+  const [isServerPaginated, setIsServerPaginated] = useState(false);
   const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
 
-  const fetchAttendees = async () => {
+  const fetchAttendees = async (pageToLoad = currentPage, searchTerm = searchQuery) => {
     setLoading(true);
     const token = localStorage.getItem('auth_token') || localStorage.getItem('token');
     const identifier = webinarId || webinarSlug;
 
     let backendData = [];
+    let serverPaginated = false;
+    let totalCount = 0;
+    let pagesCount = 1;
+
     if (identifier && token) {
       try {
-        const res = await fetch(`/api/v1/webinars/${identifier}/attendees`, {
+        const params = new URLSearchParams({
+          page: String(pageToLoad),
+          limit: String(pageSize),
+        });
+        if (searchTerm && searchTerm.trim()) {
+          params.set('search', searchTerm.trim());
+        }
+        const res = await fetch(`/api/v1/webinars/${identifier}/attendees?${params.toString()}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
         if (res.ok) {
-          backendData = await res.json();
+          const payload = await res.json();
+          if (Array.isArray(payload)) {
+            backendData = payload;
+          } else if (payload && Array.isArray(payload.items)) {
+            backendData = payload.items;
+            serverPaginated = true;
+            totalCount = Number(payload.total || 0);
+            pagesCount = Math.max(1, Number(payload.total_pages || 1));
+          }
         }
       } catch {
         // Fallback para cache local
       }
     }
 
-    // Carrega do cache local
+    if (serverPaginated) {
+      setIsServerPaginated(true);
+      setAttendees(backendData);
+      setTotalItems(totalCount);
+      setServerTotalPages(pagesCount);
+      setLoading(false);
+      return;
+    }
+
+    // Carrega do cache local apenas quando não há paginação de servidor
     let localData = [];
     try {
       const localKey = `hotwebinar_attendees_${webinarSlug}`;
@@ -35,7 +67,6 @@ export default function WebinarAttendeesTab({ webinarId, webinarSlug }) {
       localData = [];
     }
 
-    // Mescla dados sem duplicar por ID ou por telefone+email
     const mergedMap = new Map();
     [...backendData, ...localData].forEach((item) => {
       const key = item.id || `${item.phone}_${item.email}`;
@@ -44,16 +75,20 @@ export default function WebinarAttendeesTab({ webinarId, webinarSlug }) {
       }
     });
 
-    setAttendees(Array.from(mergedMap.values()));
+    const list = Array.from(mergedMap.values());
+    setIsServerPaginated(false);
+    setAttendees(list);
+    setTotalItems(list.length);
+    setServerTotalPages(Math.max(1, Math.ceil(list.length / pageSize)));
     setLoading(false);
   };
 
   useEffect(() => {
-    fetchAttendees();
-  }, [webinarId, webinarSlug]);
+    fetchAttendees(currentPage, searchQuery);
+  }, [webinarId, webinarSlug, currentPage, searchQuery]);
 
   const filteredAttendees = useMemo(() => {
-    if (!searchQuery.trim()) return attendees;
+    if (isServerPaginated || !searchQuery.trim()) return attendees;
     const q = searchQuery.toLowerCase().trim();
     return attendees.filter(
       (a) =>
@@ -62,13 +97,33 @@ export default function WebinarAttendeesTab({ webinarId, webinarSlug }) {
         (a.email && a.email.toLowerCase().includes(q)) ||
         (a.utm_source && a.utm_source.toLowerCase().includes(q))
     );
-  }, [attendees, searchQuery]);
+  }, [attendees, searchQuery, isServerPaginated]);
+
+  const totalPages = isServerPaginated
+    ? serverTotalPages
+    : Math.max(1, Math.ceil(filteredAttendees.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedAttendees = useMemo(
+    () => (isServerPaginated ? filteredAttendees : filteredAttendees.slice((safePage - 1) * pageSize, safePage * pageSize)),
+    [filteredAttendees, safePage, pageSize, isServerPaginated]
+  );
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, webinarId, webinarSlug]);
 
   const formatDate = (dateStr) => {
     if (!dateStr) return 'Recente';
     try {
-      const d = new Date(dateStr);
+      const raw = String(dateStr).trim();
+      const hasTz = /Z$|[+-]\d{2}:?\d{2}$/i.test(raw);
+      const isoUtc = !hasTz && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(raw)
+        ? `${raw.replace(' ', 'T')}Z`
+        : raw;
+      const d = new Date(isoUtc);
+      if (Number.isNaN(d.getTime())) return dateStr;
       return d.toLocaleString('pt-BR', {
+        timeZone: 'America/Sao_Paulo',
         day: '2-digit',
         month: '2-digit',
         year: 'numeric',
@@ -114,7 +169,7 @@ export default function WebinarAttendeesTab({ webinarId, webinarSlug }) {
         <div className="attendees-stats-badge">
           <Users size={16} className="text-primary" />
           <span>
-            Total de Inscritos: <strong>{attendees.length}</strong>
+            Total de Inscritos: <strong>{isServerPaginated ? totalItems : attendees.length}</strong>
           </span>
         </div>
 
@@ -183,7 +238,7 @@ export default function WebinarAttendeesTab({ webinarId, webinarSlug }) {
               </tr>
             </thead>
             <tbody>
-              {filteredAttendees.map((lead, idx) => (
+              {paginatedAttendees.map((lead, idx) => (
                 <tr key={lead.id || idx} data-testid={`attendee-row-${idx}`}>
                   <td>
                     <div className="attendee-name-cell">
@@ -232,6 +287,76 @@ export default function WebinarAttendeesTab({ webinarId, webinarSlug }) {
               ))}
             </tbody>
           </table>
+
+          {filteredAttendees.length > 0 && (
+            <div
+              className="attendees-pagination"
+              data-testid="attendees-pagination"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '12px 16px',
+                borderTop: '1px solid #e2e8f0',
+                background: '#f8fafc',
+                borderBottomLeftRadius: '10px',
+                borderBottomRightRadius: '10px',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
+                disabled={safePage <= 1}
+                data-testid="btn-attendees-prev-page"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  padding: '6px 12px',
+                  borderRadius: '8px',
+                  border: '1px solid #cbd5e1',
+                  background: safePage <= 1 ? '#f1f5f9' : '#ffffff',
+                  color: safePage <= 1 ? '#94a3b8' : '#334155',
+                  fontSize: '12.5px',
+                  fontWeight: 600,
+                  cursor: safePage <= 1 ? 'not-allowed' : 'pointer',
+                }}
+              >
+                <ChevronLeft size={14} />
+                <span>Anterior</span>
+              </button>
+
+              <span
+                data-testid="attendees-page-indicator"
+                style={{ fontSize: '12.5px', fontWeight: 600, color: '#475569' }}
+              >
+                Página {safePage} de {totalPages}
+              </span>
+
+              <button
+                type="button"
+                onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
+                disabled={safePage >= totalPages}
+                data-testid="btn-attendees-next-page"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  padding: '6px 12px',
+                  borderRadius: '8px',
+                  border: '1px solid #cbd5e1',
+                  background: safePage >= totalPages ? '#f1f5f9' : '#ffffff',
+                  color: safePage >= totalPages ? '#94a3b8' : '#334155',
+                  fontSize: '12.5px',
+                  fontWeight: 600,
+                  cursor: safePage >= totalPages ? 'not-allowed' : 'pointer',
+                }}
+              >
+                <span>Próxima</span>
+                <ChevronRight size={14} />
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

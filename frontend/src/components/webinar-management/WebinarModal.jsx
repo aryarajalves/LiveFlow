@@ -2,32 +2,18 @@ import React, { useState, useRef, useEffect } from 'react';
 import { X, Video, MessageSquare, ShoppingBag, Settings, Check, UploadCloud, FileText, Users } from 'lucide-react';
 import WebinarChatTimelineEditor from './WebinarChatTimelineEditor';
 import WebinarOfferEditor from './WebinarOfferEditor';
-import WebinarLandingEditor, { DEFAULT_LANDING_CONFIG } from './WebinarLandingEditor';
+import WebinarLandingEditor from './WebinarLandingEditor';
+import { DEFAULT_WEBINAR_FORM } from './webinarModalDefaults';
 import WebinarAttendeesTab from './WebinarAttendeesTab';
+import WebinarRecordingsTab from './WebinarRecordingsTab';
+import WebinarChatHistoryTab from './WebinarChatHistoryTab';
 import VideoUploadProgressModal from './VideoUploadProgressModal';
 import './webinar-modal.css';
-
-const DEFAULT_FORM = {
-  title: '', slug: '', transmissionType: 'recorded', meetUrl: '', scheduleType: 'just_in_time', logoUrl: '',
-  landingPageConfig: DEFAULT_LANDING_CONFIG,
-  videoUrl: 'https://cdn.plyr.io/static/demo/View_From_A_Blue_Moon_Trailer-576p.mp4',
-  durationMinutes: 45, baseViewers: 380, status: 'active',
-  scriptedMessages: [
-    { id: 'sc-1', offset: 5, author: 'Lucas Andrade', text: 'Boa noite a todos!' },
-    { id: 'sc-2', offset: 12, author: 'Equipe de Suporte', text: 'Sejam bem-vindos!', isModerator: true },
-  ],
-  offer: {
-    triggerTime: 600, title: 'Acesso VIP: Método LiveFlow Pro', description: 'Desconto especial.',
-    originalPrice: 'R$ 997,00', promoPrice: '12x de R$ 49,90 ou R$ 497 à vista',
-    buttonText: 'QUERO GARANTIR MINHA VAGA', checkoutUrl: 'https://pay.hotmart.com/demo',
-    durationSeconds: 600, initialSpots: 12,
-  },
-};
 
 export default function WebinarModal({ isOpen, initialData, onSave, onClose }) {
   const isEditing = Boolean(initialData?.id);
   const [activeTab, setActiveTab] = useState('general');
-  const [formData, setFormData] = useState(() => initialData || DEFAULT_FORM);
+  const [formData, setFormData] = useState(() => initialData || DEFAULT_WEBINAR_FORM);
   const isMeeting = formData.transmissionType === 'live_meeting' || formData.transmissionType === 'google_meet';
 
   const [saving, setSaving] = useState(false);
@@ -297,6 +283,12 @@ export default function WebinarModal({ isOpen, initialData, onSave, onClose }) {
           <button type="button" className={`editor-subtab-btn ${activeTab === 'attendees' ? 'active' : ''}`} onClick={() => setActiveTab('attendees')} data-testid="tab-attendees-settings">
             <Users size={15} /><span>Inscritos / Leads</span>
           </button>
+          {isMeeting && (
+            <button type="button" className={`editor-subtab-btn ${activeTab === 'recordings' ? 'active' : ''}`} onClick={() => setActiveTab('recordings')} data-testid="tab-recordings-settings"><Video size={15} /><span>Gravações</span></button>
+          )}
+          {(isMeeting || isEditing) && (
+            <button type="button" className={`editor-subtab-btn ${activeTab === 'chat_history' ? 'active' : ''}`} onClick={() => setActiveTab('chat_history')} data-testid="tab-chat-history-settings"><MessageSquare size={15} /><span>{isMeeting ? 'Histórico do Chat' : 'Mensagens Reais'}</span></button>
+          )}
         </div>
 
         {/* Conteúdo do Formulário */}
@@ -414,16 +406,20 @@ export default function WebinarModal({ isOpen, initialData, onSave, onClose }) {
                   </div>
                 </div>
 
-                <div className="form-row three-cols">
-                  <div className="form-group">
-                    <label className="input-label">Duração Total (Minutos)</label>
-                    <input type="number" min="1" max="360" className="text-input" value={formData.durationMinutes} onChange={(e) => handleChangeGeneral('durationMinutes', parseInt(e.target.value, 10) || 45)} data-testid="input-webinar-duration" />
-                  </div>
-                  <div className="form-group">
-                    <label className="input-label">Audiência Inicial</label>
-                    <input type="number" min="10" max="50000" className="text-input" value={formData.baseViewers} onChange={(e) => handleChangeGeneral('baseViewers', parseInt(e.target.value, 10) || 300)} data-testid="input-webinar-viewers" />
-                  </div>
-                  <div className="form-group">
+                <div className={isMeeting ? 'form-row' : 'form-row three-cols'}>
+                  {!isMeeting && (
+                    <>
+                      <div className="form-group">
+                        <label className="input-label">Duração Total (Minutos)</label>
+                        <input type="number" min="1" max="360" className="text-input" value={formData.durationMinutes} onChange={(e) => handleChangeGeneral('durationMinutes', parseInt(e.target.value, 10) || 45)} data-testid="input-webinar-duration" />
+                      </div>
+                      <div className="form-group">
+                        <label className="input-label">Audiência Inicial</label>
+                        <input type="number" min="10" max="50000" className="text-input" value={formData.baseViewers} onChange={(e) => handleChangeGeneral('baseViewers', parseInt(e.target.value, 10) || 300)} data-testid="input-webinar-viewers" />
+                      </div>
+                    </>
+                  )}
+                  <div className={isMeeting ? 'form-group full-width' : 'form-group'}>
                     <label className="input-label">Status da Transmissão</label>
                     <select className="text-input select-input" value={formData.status} onChange={(e) => handleChangeGeneral('status', e.target.value)} data-testid="select-webinar-status">
                       <option value="active">🟢 Ativo (No ar)</option>
@@ -459,6 +455,19 @@ export default function WebinarModal({ isOpen, initialData, onSave, onClose }) {
             {activeTab === 'attendees' && (
               <WebinarAttendeesTab webinarId={formData.id} webinarSlug={formData.slug} />
             )}
+
+            {activeTab === 'recordings' && isMeeting && <WebinarRecordingsTab webinarId={formData.id} webinarSlug={formData.slug} />}
+            {activeTab === 'chat_history' && (isMeeting || isEditing) && (
+              <WebinarChatHistoryTab
+                webinarId={formData.id}
+                webinarSlug={formData.slug}
+                isRecordedMode={!isMeeting}
+                onPromoteToScript={(msg) => setFormData((prev) => ({
+                  ...prev,
+                  scriptedMessages: [...(prev.scriptedMessages || []), { id: `sc-${Date.now()}`, offset: 15, author: msg.authorName || 'Participante', text: msg.text, isModerator: false }].sort((a, b) => a.offset - b.offset),
+                }))}
+              />
+            )}
           </div>
 
           {/* Footer de Ações do Modal */}
@@ -471,20 +480,8 @@ export default function WebinarModal({ isOpen, initialData, onSave, onClose }) {
         </form>
       </div>
 
-      {/* Popup de Progresso de Upload em Tempo Real */}
-      <VideoUploadProgressModal
-        isOpen={uploadProgressModal.isOpen}
-        fileName={uploadProgressModal.fileName}
-        fileSize={uploadProgressModal.fileSize}
-        loadedBytes={uploadProgressModal.loadedBytes}
-        percent={uploadProgressModal.percent}
-        elapsedSeconds={uploadProgressModal.elapsedSeconds}
-        speedBytesPerSec={uploadProgressModal.speedBytesPerSec}
-        etaSeconds={uploadProgressModal.etaSeconds}
-        status={uploadProgressModal.status}
-        errorMessage={uploadProgressModal.errorMessage}
-        onCancel={handleCancelUpload}
-      />
+      {/* Progresso de Upload em Segundo Plano */}
+      <VideoUploadProgressModal {...uploadProgressModal} defaultMinimized={true} onCancel={handleCancelUpload} />
     </div>
   );
 }

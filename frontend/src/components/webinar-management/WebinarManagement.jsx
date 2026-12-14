@@ -316,6 +316,7 @@ export default function WebinarManagement({ onOpenLiveWebinar, onOpenLandingWebi
         onCreateNew={handleCreateNew}
         onEdit={handleEdit}
         onDeletePrompt={handleDeletePrompt}
+        onCopyLink={() => addToast('Link de acesso copiado!', 'success')}
         onOpenLive={(wb) => {
           if (onOpenLiveWebinar) {
             onOpenLiveWebinar(wb);

@@ -1,64 +1,14 @@
 import { renderHook, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import useLiveMeetingWebRTC from './useLiveMeetingWebRTC';
+import { setupWebRTCMocks } from './webrtcTestMocks';
 
-describe('useLiveMeetingWebRTC Hook', () => {
-  let mockWebSocketInstance;
-  let sentMessages = [];
+describe('useLiveMeetingWebRTC Hook (Conexão, Peers e Mídia)', () => {
+  let getWs;
+  let getSentMessages;
 
   beforeEach(() => {
-    sentMessages = [];
-
-    // Mock do WebSocket do navegador
-    class MockWebSocket {
-      static OPEN = 1;
-      static CLOSED = 3;
-
-      constructor(url) {
-        this.url = url;
-        this.readyState = MockWebSocket.OPEN;
-        mockWebSocketInstance = this;
-        setTimeout(() => {
-          if (this.onopen) this.onopen();
-        }, 10);
-      }
-
-      send(data) {
-        sentMessages.push(JSON.parse(data));
-      }
-
-      close() {
-        this.readyState = MockWebSocket.CLOSED;
-        if (this.onclose) this.onclose();
-      }
-    }
-
-    globalThis.WebSocket = MockWebSocket;
-    window.WebSocket = MockWebSocket;
-
-    function MockRTCPeerConnection() {
-      return {
-        addTrack: vi.fn(),
-        getSenders: vi.fn().mockReturnValue([]),
-        createOffer: vi.fn().mockResolvedValue({ type: 'offer', sdp: 'fake-offer' }),
-        createAnswer: vi.fn().mockResolvedValue({ type: 'answer', sdp: 'fake-answer' }),
-        setLocalDescription: vi.fn().mockResolvedValue(),
-        setRemoteDescription: vi.fn().mockResolvedValue(),
-        addIceCandidate: vi.fn().mockResolvedValue(),
-        close: vi.fn(),
-        signalingState: 'stable',
-        connectionState: 'connected',
-      };
-    }
-
-    globalThis.RTCPeerConnection = MockRTCPeerConnection;
-    window.RTCPeerConnection = MockRTCPeerConnection;
-
-    globalThis.RTCSessionDescription = vi.fn().mockImplementation((desc) => desc);
-    window.RTCSessionDescription = globalThis.RTCSessionDescription;
-
-    globalThis.RTCIceCandidate = vi.fn().mockImplementation((cand) => cand);
-    window.RTCIceCandidate = globalThis.RTCIceCandidate;
+    ({ getWs, getSentMessages } = setupWebRTCMocks());
   });
 
   afterEach(() => {
@@ -77,7 +27,6 @@ describe('useLiveMeetingWebRTC Hook', () => {
     expect(result.current.peerId).toBeDefined();
     expect(result.current.remotePeers).toEqual([]);
 
-    // Simula abertura do WebSocket
     await act(async () => {
       await new Promise((r) => setTimeout(r, 20));
     });
@@ -86,7 +35,7 @@ describe('useLiveMeetingWebRTC Hook', () => {
   });
 
   it('deve processar room_peers recebido do servidor e gerar ofertas para peers existentes', async () => {
-    const { result } = renderHook(() =>
+    renderHook(() =>
       useLiveMeetingWebRTC({
         slug: 'reuniao-teste',
         userName: 'Aryaraj Alves',
@@ -96,8 +45,7 @@ describe('useLiveMeetingWebRTC Hook', () => {
 
     await act(async () => {
       await new Promise((r) => setTimeout(r, 20));
-      // Servidor envia lista com 1 participante já na chamada
-      mockWebSocketInstance.onmessage({
+      getWs().onmessage({
         data: JSON.stringify({
           type: 'room_peers',
           peers: [{ peer_id: 'peer-99', user_name: 'Hokage' }],
@@ -106,8 +54,7 @@ describe('useLiveMeetingWebRTC Hook', () => {
       await new Promise((r) => setTimeout(r, 20));
     });
 
-    // O hook deve ter enviado uma oferta para o peer-99
-    const offerMsg = sentMessages.find((m) => m.type === 'offer' && m.to_peer === 'peer-99');
+    const offerMsg = getSentMessages().find((m) => m.type === 'offer' && m.to_peer === 'peer-99');
     expect(offerMsg).toBeDefined();
     expect(offerMsg.sdp).toEqual({ type: 'offer', sdp: 'fake-offer' });
   });
@@ -123,7 +70,7 @@ describe('useLiveMeetingWebRTC Hook', () => {
 
     await act(async () => {
       await new Promise((r) => setTimeout(r, 20));
-      mockWebSocketInstance.onmessage({
+      getWs().onmessage({
         data: JSON.stringify({
           type: 'peer_joined',
           peer_id: 'peer-novo',
@@ -148,7 +95,7 @@ describe('useLiveMeetingWebRTC Hook', () => {
 
     await act(async () => {
       await new Promise((r) => setTimeout(r, 20));
-      mockWebSocketInstance.onmessage({
+      getWs().onmessage({
         data: JSON.stringify({
           type: 'peer_joined',
           peer_id: 'peer-saiu',
@@ -160,7 +107,7 @@ describe('useLiveMeetingWebRTC Hook', () => {
     expect(result.current.remotePeers).toHaveLength(1);
 
     await act(async () => {
-      mockWebSocketInstance.onmessage({
+      getWs().onmessage({
         data: JSON.stringify({
           type: 'peer_left',
           peer_id: 'peer-saiu',
@@ -171,207 +118,181 @@ describe('useLiveMeetingWebRTC Hook', () => {
     expect(result.current.remotePeers).toHaveLength(0);
   });
 
-  it('deve enviar e receber mensagens de chat da reunião via WebSocket', async () => {
+  it('deve notificar onConnectionError ao tentar enviar mensagem com WebSocket desconectado', async () => {
+    const onConnectionError = vi.fn();
+
     const { result } = renderHook(() =>
       useLiveMeetingWebRTC({
         slug: 'reuniao-teste',
         userName: 'Aryaraj Alves',
         localStream: null,
+        onConnectionError,
       })
     );
 
     await act(async () => {
       await new Promise((r) => setTimeout(r, 20));
+      getWs().close();
     });
 
-    // Enviar mensagem própria
     act(() => {
-      result.current.sendChatMessage('Olá pessoal, tudo bem?');
+      result.current.sendChatMessage('Olá pessoal!');
     });
 
-    const sentChat = sentMessages.find((m) => m.type === 'chat_message');
-    expect(sentChat).toBeDefined();
-    expect(sentChat.text).toBe('Olá pessoal, tudo bem?');
-    expect(result.current.chatMessages).toHaveLength(1);
-    expect(result.current.chatMessages[0].isMe).toBe(true);
-
-    // Receber mensagem remota
-    await act(async () => {
-      mockWebSocketInstance.onmessage({
-        data: JSON.stringify({
-          type: 'chat_message',
-          user_name: 'Hokage',
-          text: 'Tudo ótimo por aqui!',
-          timestamp: Date.now(),
-        }),
-      });
-    });
-
-    expect(result.current.chatMessages).toHaveLength(2);
-    expect(result.current.chatMessages[1].authorName).toBe('Hokage');
-    expect(result.current.chatMessages[1].isMe).toBe(false);
+    expect(onConnectionError).toHaveBeenCalledWith(
+      'Conexão com a sala indisponível. Recarregue a página para enviar mensagens.'
+    );
+    expect(result.current.chatMessages).toHaveLength(0);
   });
 
-  it('deve sincronizar levantar e abaixar a mão via sinalização de WebSocket', async () => {
-    const onHandToast = vi.fn();
+  it('deve sincronizar o estado e a trilha de compartilhamento de tela (screen_sharing) com os outros participantes', async () => {
     const { result } = renderHook(() =>
       useLiveMeetingWebRTC({
         slug: 'reuniao-teste',
-        userName: 'Aryaraj Alves',
+        userName: 'Aryaraj',
         localStream: null,
-        onHandRaisedToast: onHandToast,
       })
     );
 
     await act(async () => {
       await new Promise((r) => setTimeout(r, 20));
-    });
-
-    expect(result.current.isLocalHandRaised).toBe(false);
-
-    // Levantar a mão localmente
-    act(() => {
-      result.current.toggleLocalHandRaised();
-    });
-
-    expect(result.current.isLocalHandRaised).toBe(true);
-    const handRaisedMsg = sentMessages.find((m) => m.type === 'hand_raise' && m.is_raised === true);
-    expect(handRaisedMsg).toBeDefined();
-
-    // Simula entrada de um peer
-    await act(async () => {
-      mockWebSocketInstance.onmessage({
+      getWs().onmessage({
         data: JSON.stringify({
           type: 'peer_joined',
-          peer_id: 'peer-participante',
-          user_name: 'Lucas Trader',
+          peer_id: 'peer-remoto',
+          user_name: 'Naruto',
         }),
       });
-    });
-
-    // Simula evento de peer levantando a mão
-    await act(async () => {
-      mockWebSocketInstance.onmessage({
+      getWs().onmessage({
         data: JSON.stringify({
-          type: 'hand_raise',
-          from_peer: 'peer-participante',
-          is_raised: true,
+          type: 'media_state',
+          from_peer: 'peer-remoto',
+          camera_on: false,
+          mic_on: true,
+          screen_sharing: true,
         }),
       });
     });
 
-    expect(result.current.remotePeers[0].isHandRaised).toBe(true);
-    expect(onHandToast).toHaveBeenCalledWith('Lucas Trader');
+    expect(result.current.remotePeers[0].isSharingScreen).toBe(true);
 
-    // Abaixar a mão do peer (pelo admin)
     act(() => {
-      result.current.lowerPeerHand('peer-participante');
+      result.current.sendMediaState(false, true, true);
     });
 
-    const lowerMsg = sentMessages.find((m) => m.type === 'hand_raise' && m.to_peer === 'peer-participante' && m.is_raised === false);
-    expect(lowerMsg).toBeDefined();
-    expect(result.current.remotePeers[0].isHandRaised).toBe(false);
+    expect(getSentMessages().some((m) => m.type === 'media_state' && m.screen_sharing === true)).toBe(true);
   });
 
-  it('deve permitir promover peer a Admin e refletir no estado', async () => {
+  it('deve receber avatar_url de participantes já conectados no room_peers mesmo sem ter logo local', async () => {
     const { result } = renderHook(() =>
       useLiveMeetingWebRTC({
-        slug: 'reuniao-teste',
-        userName: 'SuperAdmin',
+        slug: 'sala-avatar-sync',
+        userName: 'ConvidadoSemLogo',
+        localAvatarUrl: '',
+        localStream: null,
+      })
+    );
+
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 15));
+    });
+
+    await act(async () => {
+      getWs().onmessage({
+        data: JSON.stringify({
+          type: 'room_peers',
+          peers: [
+            {
+              peer_id: 'peer-com-logo',
+              user_name: 'Aryaraj',
+              avatar_url: 'data:image/jpeg;base64,LOGO_A',
+              camera_on: false,
+              mic_on: true,
+            },
+          ],
+        }),
+      });
+    });
+
+    expect(result.current.remotePeers).toHaveLength(1);
+    expect(result.current.remotePeers[0].avatarUrl).toBe('data:image/jpeg;base64,LOGO_A');
+    expect(result.current.remotePeers[0].cameraOn).toBe(false);
+  });
+
+  it('não deve fechar ou reabrir o WebSocket quando localStream for atualizado', async () => {
+    const { rerender } = renderHook(
+      ({ stream }) =>
+        useLiveMeetingWebRTC({
+          slug: 'sala-estavel',
+          userName: 'Naruto',
+          localStream: stream,
+        }),
+      { initialProps: { stream: null } }
+    );
+
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 15));
+    });
+
+    const firstWs = getWs();
+    const closeSpy = vi.spyOn(firstWs, 'close');
+
+    const fakeStream = { getTracks: () => [] };
+    rerender({ stream: fakeStream });
+
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 15));
+    });
+
+    expect(closeSpy).not.toHaveBeenCalled();
+    expect(getWs()).toBe(firstWs);
+  });
+
+  it('deve manter privilégios de Admin e compartilhar tela quando initialIsAdmin for true e reconectar WebSocket após queda', async () => {
+    vi.useFakeTimers();
+    const { result, unmount } = renderHook(() =>
+      useLiveMeetingWebRTC({
+        slug: 'sala-admin-reconecta',
+        userName: 'Fernandes',
         localStream: null,
         initialIsAdmin: true,
       })
     );
 
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 20));
-      mockWebSocketInstance.onmessage({
+      await vi.advanceTimersByTimeAsync(20);
+      getWs().onmessage({
         data: JSON.stringify({
-          type: 'peer_joined',
-          peer_id: 'peer-convidado',
-          user_name: 'Convidado VIP',
+          type: 'room_peers',
+          peers: [{ peer_id: 'peer-1', user_name: 'Naruto' }],
+          is_super_admin: false,
+          is_admin: false,
+          can_share_screen: false,
         }),
       });
     });
 
+    expect(result.current.isLocalSuperAdmin).toBe(true);
     expect(result.current.isLocalAdmin).toBe(true);
-    expect(result.current.remotePeers[0].isAdmin).toBe(false);
+    expect(result.current.canShareScreen).toBe(true);
 
-    // Promover participante a Admin
+    const firstWs = getWs();
     act(() => {
-      result.current.promotePeerToAdmin('peer-convidado', true);
+      firstWs.close();
     });
 
-    const promoMsg = sentMessages.find((m) => m.type === 'admin_role' && m.to_peer === 'peer-convidado');
-    expect(promoMsg).toBeDefined();
-    expect(promoMsg.is_admin).toBe(true);
-    expect(result.current.remotePeers[0].isAdmin).toBe(true);
-  });
-
-  it('deve gerenciar silenciamento e solicitação de ativação de microfone por moderadores', async () => {
-    const onMute = vi.fn();
-    const onUnmuteReq = vi.fn();
-
-    const { result } = renderHook(() =>
-      useLiveMeetingWebRTC({
-        slug: 'reuniao-teste',
-        userName: 'Aryaraj Alves',
-        localStream: null,
-        onModeratorMute: onMute,
-        onModeratorUnmuteRequest: onUnmuteReq,
-      })
-    );
+    expect(result.current.isConnected).toBe(false);
+    expect(result.current.isReconnecting).toBe(true);
 
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 20));
-      mockWebSocketInstance.onmessage({
-        data: JSON.stringify({
-          type: 'peer_joined',
-          peer_id: 'peer-tagarela',
-          user_name: 'Participante Barulhento',
-        }),
-      });
+      await vi.advanceTimersByTimeAsync(1600);
     });
 
-    // Moderador muta peer remoto
-    act(() => {
-      result.current.muteRemotePeer('peer-tagarela');
-    });
+    expect(getWs()).not.toBe(firstWs);
+    expect(result.current.isConnected).toBe(true);
+    expect(result.current.isReconnecting).toBe(false);
 
-    const muteMsg = sentMessages.find((m) => m.type === 'moderator_mute' && m.to_peer === 'peer-tagarela');
-    expect(muteMsg).toBeDefined();
-    expect(result.current.remotePeers[0].isMuted).toBe(true);
-
-    // Moderador solicita que o participante ative o microfone
-    act(() => {
-      result.current.requestUnmuteRemotePeer('peer-tagarela');
-    });
-
-    const reqMsg = sentMessages.find((m) => m.type === 'moderator_unmute_request' && m.to_peer === 'peer-tagarela');
-    expect(reqMsg).toBeDefined();
-
-    // Simula receber ordem de mutar vinda do moderador
-    await act(async () => {
-      mockWebSocketInstance.onmessage({
-        data: JSON.stringify({
-          type: 'moderator_mute',
-          moderator_name: 'Admin Boss',
-        }),
-      });
-    });
-
-    expect(onMute).toHaveBeenCalledWith('Admin Boss');
-
-    // Simula receber pedido de ativar microfone vindo do moderador
-    await act(async () => {
-      mockWebSocketInstance.onmessage({
-        data: JSON.stringify({
-          type: 'moderator_unmute_request',
-          moderator_name: 'Admin Boss',
-        }),
-      });
-    });
-
-    expect(onUnmuteReq).toHaveBeenCalledWith('Admin Boss');
+    unmount();
+    vi.useRealTimers();
   });
 });

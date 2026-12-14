@@ -64,6 +64,14 @@ describe('Webinar Management Module (Painel do Produtor)', () => {
       expect(screen.getByText('Funil Perpétuo 100k')).toBeInTheDocument();
       expect(screen.getByTestId('transmission-pill-web-2')).toHaveTextContent(/LiveFlow Meet/i);
 
+      // Live gravada exibe duração e audiência inicial; Reunião ao Vivo não exibe
+      expect(screen.getByTestId('card-meta-web-1')).toBeInTheDocument();
+      expect(screen.getByText('45 min de live')).toBeInTheDocument();
+      expect(screen.getByText('~300 espectadores')).toBeInTheDocument();
+      expect(screen.queryByTestId('card-meta-web-2')).not.toBeInTheDocument();
+      expect(screen.queryByText('60 min de live')).not.toBeInTheDocument();
+      expect(screen.queryByText('~150 espectadores')).not.toBeInTheDocument();
+
       // Filtragem por busca
       const searchInput = screen.getByTestId('search-webinar-input');
       fireEvent.change(searchInput, { target: { value: 'Perpétuo' } });
@@ -115,6 +123,81 @@ describe('Webinar Management Module (Painel do Produtor)', () => {
 
       fireEvent.click(screen.getByTestId('delete-webinar-btn-web-1'));
       expect(handleDeletePrompt).toHaveBeenCalledWith(mockWebinars[0]);
+    });
+
+    it('deve copiar o link completo de acesso ao clicar no botão de copiar', async () => {
+      const writeTextMock = vi.fn().mockResolvedValue(undefined);
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText: writeTextMock },
+        configurable: true,
+      });
+      const handleCopyLink = vi.fn();
+
+      render(<WebinarList webinars={mockWebinars} onCopyLink={handleCopyLink} />);
+
+      const copyBtn = screen.getByTestId('copy-link-btn-web-2');
+      fireEvent.click(copyBtn);
+
+      await waitFor(() => {
+        expect(writeTextMock).toHaveBeenCalledWith(`${window.location.origin}/live?slug=funil-100k`);
+        expect(handleCopyLink).toHaveBeenCalled();
+        expect(copyBtn).toHaveTextContent('Copiado!');
+      });
+    });
+
+    it('deve exibir a barra de paginação mesmo com apenas 2 webinars', () => {
+      render(<WebinarList webinars={mockWebinars} />);
+
+      expect(screen.getByTestId('webinars-pagination')).toBeInTheDocument();
+      expect(screen.getByTestId('webinars-pagination-summary')).toHaveTextContent(
+        'Mostrando 1–2 de 2 webinars'
+      );
+      expect(screen.getByTestId('webinars-page-indicator')).toHaveTextContent('Página 1 de 1');
+      expect(screen.getByTestId('btn-webinars-prev-page')).toBeDisabled();
+      expect(screen.getByTestId('btn-webinars-next-page')).toBeDisabled();
+    });
+
+    it('deve paginar os cards de webinars quando ultrapassar pageSize e permitir alterar itens por página', () => {
+      const manyWebinars = Array.from({ length: 8 }, (_, i) => ({
+        id: `w-${i + 1}`,
+        title: `Webinar ${i + 1}`,
+        slug: `webinar-${i + 1}`,
+        status: 'active',
+        transmissionType: 'live_meeting',
+        scheduleType: 'instant',
+        durationMinutes: 60,
+        baseViewers: 100,
+      }));
+
+      render(<WebinarList webinars={manyWebinars} pageSize={6} />);
+
+      expect(screen.getByText('Webinar 1')).toBeInTheDocument();
+      expect(screen.getByText('Webinar 6')).toBeInTheDocument();
+      expect(screen.queryByText('Webinar 7')).not.toBeInTheDocument();
+      expect(screen.getByTestId('webinars-pagination-summary')).toHaveTextContent(
+        'Mostrando 1–6 de 8 webinars'
+      );
+
+      expect(screen.getByTestId('webinars-page-indicator')).toHaveTextContent('Página 1 de 2');
+      fireEvent.click(screen.getByTestId('btn-webinars-next-page'));
+      expect(screen.getByTestId('webinars-page-indicator')).toHaveTextContent('Página 2 de 2');
+      expect(screen.getByTestId('webinars-pagination-summary')).toHaveTextContent(
+        'Mostrando 7–8 de 8 webinars'
+      );
+      expect(screen.getByText('Webinar 7')).toBeInTheDocument();
+      expect(screen.queryByText('Webinar 1')).not.toBeInTheDocument();
+
+      // Altera quantidade de itens por página para 9
+      fireEvent.change(screen.getByTestId('webinars-page-size-select'), {
+        target: { value: '9' },
+      });
+
+      expect(screen.getByTestId('webinars-page-indicator')).toHaveTextContent('Página 1 de 1');
+      expect(screen.getByTestId('webinars-pagination-summary')).toHaveTextContent(
+        'Mostrando 1–8 de 8 webinars'
+      );
+      expect(screen.getByText('Webinar 1')).toBeInTheDocument();
+      expect(screen.getByText('Webinar 8')).toBeInTheDocument();
     });
   });
 

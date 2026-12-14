@@ -4,12 +4,13 @@ from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from app.core.config import settings
-from app.core.database import engine, Base, SessionLocal
+from app.core.database import engine, direct_engine, Base, SessionLocal
 from app.core.security import get_password_hash
 from app.core.logger import logger
 from app.models.user import User
 from app.models.backup import BackupSchedule, BackupHistory
 from app.models.infrastructure import SystemAlertConfig, SystemPeakMetric, SystemConnectionHistory
+from app.models.system_audit import SystemHealthAudit
 from app.models.webinar import Webinar, WebinarChatMessage, WebinarOffer, WebinarAttendee
 from app.api.v1.api import api_router
 from app.services.scheduler import setup_scheduler, scheduler
@@ -52,7 +53,7 @@ async def lifespan(app: FastAPI):
     import time
     for attempt in range(1, 11):
         try:
-            Base.metadata.create_all(bind=engine)
+            Base.metadata.create_all(bind=direct_engine)
             break
         except Exception as e:
             if attempt == 10:
@@ -63,7 +64,7 @@ async def lifespan(app: FastAPI):
 
     # Ensure columns exist on already created tables
     try:
-        with engine.connect() as conn:
+        with direct_engine.connect() as conn:
             from sqlalchemy import text
             try:
                 conn.execute(text("ALTER TABLE invites ADD COLUMN IF NOT EXISTS used_by_email VARCHAR;"))
@@ -93,9 +94,12 @@ app = FastAPI(
     lifespan=lifespan
 )
 
+cors_origins = settings.CORS_ORIGINS
+logger.info(f"[CORS] Origens autorizadas: {cors_origins}")
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

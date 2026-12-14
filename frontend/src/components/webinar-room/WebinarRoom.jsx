@@ -46,16 +46,25 @@ export default function WebinarRoom({
   scriptedMessages = DEMO_SCRIPTED_MESSAGES,
   offer = DEMO_OFFER,
   userName = 'Participante Convidado',
+  leadId = '',
+  userPhone = '',
   isSuperAdmin = false,
+  currentUserId = null,
   onBack,
 }) {
   const [currentTime, setCurrentTime] = useState(initialTime);
   const [isChatOpen, setIsChatOpen] = useState(true);
   const [hasLeftMeeting, setHasLeftMeeting] = useState(false);
+  const [endedByHostInfo, setEndedByHostInfo] = useState(null);
   const [liveMeetingChatMessages, setLiveMeetingChatMessages] = useState([]);
+  const [liveMeetingAdminChatMessages, setLiveMeetingAdminChatMessages] = useState([]);
+  const [canAccessAdminChat, setCanAccessAdminChat] = useState(Boolean(isSuperAdmin));
   const liveMeetingChatSenderRef = useRef(null);
+  const liveMeetingAdminChatSenderRef = useRef(null);
+  const liveMeetingChatReactorRef = useRef(null);
   const [liveData, setLiveData] = useState({
     title,
+    ownerId: null,
     videoUrl,
     transmissionType,
     logoUrl,
@@ -94,6 +103,7 @@ export default function WebinarRoom({
           setLiveData((prev) => ({
             ...prev,
             title: sync.title || prev.title,
+            ownerId: sync.owner_id ?? prev.ownerId,
             videoUrl: sync.video_url || prev.videoUrl,
             transmissionType: sync.transmission_type || prev.transmissionType,
             logoUrl: sync.logo_url || prev.logoUrl,
@@ -130,7 +140,12 @@ export default function WebinarRoom({
     setCurrentTime(seconds);
   };
 
-  const handleLeaveMeeting = () => {
+  const handleLeaveMeeting = (leaveInfo = {}) => {
+    if (leaveInfo?.endedByHost) {
+      setEndedByHostInfo(leaveInfo.hostName || 'Super Admin');
+    } else {
+      setEndedByHostInfo(null);
+    }
     try {
       window.close();
     } catch (_) {}
@@ -185,62 +200,45 @@ export default function WebinarRoom({
             <PhoneOff size={32} />
           </div>
           <h2 style={{ fontSize: '22px', fontWeight: 700, marginBottom: '8px', color: '#f3f4f6' }}>
-            Você saiu da chamada
+            {endedByHostInfo ? 'Reunião encerrada pelo anfitrião' : 'Você saiu da chamada'}
           </h2>
-          <p style={{ fontSize: '14px', color: '#9ca3af', lineHeight: 1.5, marginBottom: '28px' }}>
-            A sua conexão com a sala foi encerrada. Esta aba pode ser fechada com segurança.
+          <p style={{ fontSize: '14px', color: '#9ca3af', lineHeight: 1.5, marginBottom: endedByHostInfo ? '0' : '24px' }}>
+            {endedByHostInfo
+              ? `O Super Admin (${endedByHostInfo}) encerrou a chamada para todos os participantes.`
+              : 'A sua conexão com a sala foi encerrada. Esta aba pode ser fechada com segurança.'}
           </p>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <button
-              type="button"
-              onClick={() => {
-                try {
-                  window.close();
-                } catch (_) {}
-              }}
-              data-testid="btn-close-left-tab"
-              style={{
-                width: '100%',
-                padding: '12px 20px',
-                background: '#2563eb',
-                color: '#ffffff',
-                border: 'none',
-                borderRadius: '8px',
-                fontWeight: 600,
-                fontSize: '15px',
-                cursor: 'pointer',
-              }}
-            >
-              Fechar esta aba
-            </button>
-            {onBack && (
+          {!endedByHostInfo && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <button
                 type="button"
-                onClick={onBack}
-                data-testid="btn-back-left-screen"
+                onClick={() => {
+                  setEndedByHostInfo(null);
+                  setHasLeftMeeting(false);
+                }}
+                data-testid="btn-rejoin-meeting"
                 style={{
                   width: '100%',
-                  padding: '10px 20px',
-                  background: 'transparent',
-                  color: '#9ca3af',
-                  border: '1px solid #374151',
+                  padding: '12px 20px',
+                  background: '#2563eb',
+                  color: '#ffffff',
+                  border: 'none',
                   borderRadius: '8px',
-                  fontWeight: 500,
-                  fontSize: '14px',
+                  fontWeight: 600,
+                  fontSize: '15px',
                   cursor: 'pointer',
                 }}
               >
-                Voltar ao painel
+                Voltar para a reunião
               </button>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </div>
     );
   }
 
   return (
-    <div className="webinar-room-page" data-testid="webinar-room">
+    <div className={`webinar-room-page ${isLiveMeeting ? 'is-live-meeting' : ''}`} data-testid="webinar-room">
       {/* Barra de Topo da Sala (apenas em transmissões simuladas/gravadas; em reuniões ao vivo a própria sala possui sua barra integrada) */}
       {!isLiveMeeting && (
         <header className="webinar-room-header" data-testid="webinar-room-header">
@@ -285,12 +283,25 @@ export default function WebinarRoom({
               title={liveData.title}
               logoUrl={liveData.logoUrl}
               userName={userName}
-              isSuperAdmin={Boolean(isSuperAdmin || userName === 'Super Admin')}
+              leadId={leadId}
+              userPhone={userPhone}
+              isSuperAdmin={Boolean(
+                isSuperAdmin ||
+                (currentUserId != null && liveData.ownerId != null && Number(currentUserId) === Number(liveData.ownerId))
+              )}
               onLeave={handleLeaveMeeting}
               onChatMessagesChange={setLiveMeetingChatMessages}
               registerChatSender={(sender) => {
                 liveMeetingChatSenderRef.current = sender;
               }}
+              onAdminChatMessagesChange={setLiveMeetingAdminChatMessages}
+              registerAdminChatSender={(sender) => {
+                liveMeetingAdminChatSenderRef.current = sender;
+              }}
+              registerChatReactor={(reactor) => {
+                liveMeetingChatReactorRef.current = reactor;
+              }}
+              onAdminStatusChange={setCanAccessAdminChat}
               isChatOpen={isChatOpen}
               onToggleChat={() => setIsChatOpen((prev) => !prev)}
             />
@@ -323,8 +334,20 @@ export default function WebinarRoom({
               chatTitle={isLiveMeeting ? 'Chat da Reunião' : 'Chat da Transmissão'}
               isLiveMeeting={isLiveMeeting}
               externalMessages={liveMeetingChatMessages}
-              onSendExternalMessage={(text) => liveMeetingChatSenderRef.current?.(text)}
+              onSendExternalMessage={(text, parentId) => liveMeetingChatSenderRef.current?.(text, parentId)}
+              canAccessAdminChat={canAccessAdminChat}
+              adminMessages={liveMeetingAdminChatMessages}
+              onSendAdminMessage={(text, parentId) => liveMeetingAdminChatSenderRef.current?.(text, parentId)}
+              onReactMessage={(msgId, emoji, isAdmin) => liveMeetingChatReactorRef.current?.(msgId, emoji, isAdmin)}
               onToggleCollapse={() => setIsChatOpen(false)}
+              onRecordedUserMessage={(text) => {
+                if (!liveData?.slug) return;
+                fetch(`/api/v1/webinars/public/${liveData.slug}/chat-messages`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ author_name: userName, author_phone: userPhone, text }),
+                }).catch(() => {});
+              }}
             />
           </aside>
         )}

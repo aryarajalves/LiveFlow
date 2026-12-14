@@ -1,5 +1,5 @@
-import React from 'react';
-import { UploadCloud, CheckCircle, AlertTriangle, Film } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { UploadCloud, CheckCircle, AlertTriangle, Film, Minimize2, Maximize2, X } from 'lucide-react';
 import './video-upload-progress.css';
 
 export default function VideoUploadProgressModal({
@@ -13,8 +13,17 @@ export default function VideoUploadProgressModal({
   etaSeconds = 0,
   status = 'uploading', // 'uploading' | 'success' | 'error'
   errorMessage = '',
+  defaultMinimized = false,
   onCancel,
 }) {
+  const [isMinimized, setIsMinimized] = useState(Boolean(defaultMinimized));
+
+  useEffect(() => {
+    if (isOpen) {
+      setIsMinimized(Boolean(defaultMinimized));
+    }
+  }, [isOpen, defaultMinimized]);
+
   if (!isOpen) return null;
 
   const formatMB = (bytes) => (bytes / (1024 * 1024)).toFixed(1);
@@ -44,6 +53,63 @@ export default function VideoUploadProgressModal({
     const rem = sec % 60;
     return `~${m}m ${rem}s restantes`;
   };
+
+  if (isMinimized) {
+    return (
+      <div className="upload-background-widget" data-testid="upload-background-widget">
+        <div className="upload-bg-header">
+          <div className="upload-bg-title-wrap">
+            {isDone ? (
+              <CheckCircle size={18} className="text-emerald-400" />
+            ) : isError ? (
+              <AlertTriangle size={18} className="text-rose-400" />
+            ) : (
+              <UploadCloud size={18} className="text-indigo-400 animate-bounce" />
+            )}
+            <div className="upload-bg-texts">
+              <strong title={fileName}>
+                {isDone ? 'Vídeo enviado!' : isError ? 'Erro no envio' : `Enviando: ${fileName || 'vídeo.mp4'}`}
+              </strong>
+              <span>
+                {isDone
+                  ? '100% concluído'
+                  : isError
+                  ? (errorMessage || 'Falha no envio')
+                  : `${percent}% · ${formatSpeed(speedBytesPerSec)} · ${formatETA(etaSeconds)}`}
+              </span>
+            </div>
+          </div>
+          <div className="upload-bg-actions">
+            <button
+              type="button"
+              className="upload-bg-icon-btn"
+              onClick={() => setIsMinimized(false)}
+              title="Expandir detalhes do envio"
+              data-testid="btn-upload-expand"
+            >
+              <Maximize2 size={14} />
+            </button>
+            <button
+              type="button"
+              className="upload-bg-icon-btn is-danger"
+              onClick={onCancel}
+              title={isDone ? 'Fechar' : 'Cancelar envio'}
+              data-testid="btn-upload-cancel"
+            >
+              <X size={14} />
+            </button>
+          </div>
+        </div>
+        <div className="upload-progress-bar-track" style={{ marginBottom: 0 }}>
+          <div
+            className={`upload-progress-bar-fill ${status}`}
+            style={{ width: `${Math.min(100, Math.max(0, percent))}%` }}
+            data-testid="upload-progress-fill"
+          />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -146,8 +212,19 @@ export default function VideoUploadProgressModal({
           </div>
         )}
 
-        {/* Rodapé com botão único de controle */}
-        <div className="upload-progress-footer">
+        {/* Rodapé com botões de 2º plano e cancelamento */}
+        <div className="upload-progress-footer" style={{ display: 'flex', justifyContent: 'space-between', gap: '10px' }}>
+          {!isDone && !isError && (
+            <button
+              type="button"
+              className="btn-upload-action btn-minimize"
+              onClick={() => setIsMinimized(true)}
+              data-testid="btn-upload-minimize"
+            >
+              <Minimize2 size={14} />
+              <span>Segundo Plano</span>
+            </button>
+          )}
           <button
             type="button"
             className={`btn-upload-action ${isDone ? 'btn-done' : 'btn-cancel'}`}

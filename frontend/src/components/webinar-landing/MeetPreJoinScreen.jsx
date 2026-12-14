@@ -1,22 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
-import {
-  Mic,
-  MicOff,
-  Video,
-  VideoOff,
-  MoreVertical,
-  Sparkles,
-} from 'lucide-react';
+import { Mic, MicOff, Video, VideoOff, MoreVertical, Sparkles, ScanFace } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import MeetDeviceSelectors from './MeetDeviceSelectors';
 import MeetPreJoinForm from './MeetPreJoinForm';
+import MeetBackgroundBlurVideo from '../webinar-room/MeetBackgroundBlurVideo';
+import { resizeAvatarToDataUrl } from './avatarUploadHelper';
 import './meet-prejoin-screen.css';
 
-export default function MeetPreJoinScreen({
-  slug = 'vendas-automaticas',
-  webinarInfo,
-  onJoinLive,
-}) {
+export default function MeetPreJoinScreen({ slug = 'vendas-automaticas', webinarInfo, onJoinLive }) {
   const { addToast } = useToast();
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -25,11 +16,32 @@ export default function MeetPreJoinScreen({
   const [cameraActive, setCameraActive] = useState(false);
   const [micActive, setMicActive] = useState(false);
   const [noiseSuppressionOn, setNoiseSuppressionOn] = useState(true);
+  const [backgroundBlurOn, setBackgroundBlurOn] = useState(false);
   const [hasGrantedPermission, setHasGrantedPermission] = useState(false);
   const [cameraError, setCameraError] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [avatarUrl, setAvatarUrl] = useState(() => {
+    try { return localStorage.getItem('liveflow_user_avatar') || ''; } catch { return ''; }
+  });
+
+  const handleAvatarFileChange = async (file) => {
+    try {
+      const dataUrl = await resizeAvatarToDataUrl(file, 200);
+      setAvatarUrl(dataUrl);
+      try { localStorage.setItem('liveflow_user_avatar', dataUrl); } catch {}
+      addToast('📸 Foto/logo atualizada!', 'success');
+    } catch {
+      addToast('Não foi possível carregar essa imagem.', 'error');
+    }
+  };
+
+  const handleRemoveAvatar = () => {
+    setAvatarUrl('');
+    try { localStorage.removeItem('liveflow_user_avatar'); } catch {}
+  };
 
   const videoRef = useRef(null);
+  const bgVideoRef = useRef(null);
   const streamRef = useRef(null);
 
   // Iniciais do participante caso a câmera esteja desativada
@@ -147,6 +159,21 @@ export default function MeetPreJoinScreen({
     } else {
       addToast('Supressor de ruído desativado.', 'info');
     }
+  };
+
+  // Alterna o Desfoque de Fundo da Câmera (Background Blur estilo Google Meet)
+  const toggleBackgroundBlur = () => {
+    const nextBlur = !backgroundBlurOn;
+    setBackgroundBlurOn(nextBlur);
+    try { localStorage.setItem('liveflow_bg_blur', String(nextBlur)); } catch {}
+    if (streamRef.current) {
+      streamRef.current.getVideoTracks().forEach((track) => {
+        try {
+          if (track.applyConstraints) track.applyConstraints({ advanced: [{ backgroundBlur: nextBlur }] });
+        } catch {}
+      });
+    }
+    addToast(nextBlur ? '💧 Desfoque de fundo ativado na câmera.' : 'Desfoque de fundo desativado.', nextBlur ? 'success' : 'info');
   };
 
   // Callback de troca de dispositivo real (Microfone, Alto-falante ou Câmera)
@@ -275,17 +302,16 @@ export default function MeetPreJoinScreen({
         } catch {}
       }
 
+      try {
+        if (avatarUrl) sessionStorage.setItem(`liveflow_avatar_${slug}`, avatarUrl);
+        else sessionStorage.removeItem(`liveflow_avatar_${slug}`);
+        sessionStorage.setItem(`liveflow_media_prefs_${slug}`, JSON.stringify({ micActive, cameraActive, noiseSuppressionOn, backgroundBlurOn }));
+        localStorage.setItem('liveflow_bg_blur', String(backgroundBlurOn));
+      } catch {}
       addToast('Inscrição realizada! Entrando na reunião...', 'success');
       const targetMeet = webinarInfo?.meetUrl;
       if (onJoinLive) {
-        onJoinLive({
-          slug,
-          leadId,
-          userName: cleanName,
-          email: cleanEmail,
-          phone: formattedPhone,
-          meetUrl: targetMeet,
-        });
+        onJoinLive({ slug, leadId, userName: cleanName, email: cleanEmail, phone: formattedPhone, avatarUrl, meetUrl: targetMeet });
       }
       if (targetMeet) {
         window.location.href = targetMeet;
@@ -346,6 +372,13 @@ export default function MeetPreJoinScreen({
                 <MoreVertical size={20} />
               </button>
 
+              {backgroundBlurOn && (
+                <div className="meet-bg-blur-pill" data-testid="badge-bg-blur-active">
+                  <ScanFace size={14} />
+                  <span>Fundo desfocado</span>
+                </div>
+              )}
+
               {!hasGrantedPermission && !cameraActive ? (
                 <div className="meet-permission-prompt" data-testid="meet-permission-prompt">
                   <h2 className="meet-permission-title">Ativar câmera e microfone para a reunião?</h2>
@@ -359,23 +392,23 @@ export default function MeetPreJoinScreen({
                   </button>
                 </div>
               ) : cameraActive && !cameraError ? (
-                <video
-                  ref={(el) => {
-                    videoRef.current = el;
-                    if (el && streamRef.current && el.srcObject !== streamRef.current) {
-                      el.srcObject = streamRef.current;
-                      el.play().catch(() => {});
-                    }
-                  }}
-                  autoPlay
-                  playsInline
-                  muted
+                <MeetBackgroundBlurVideo
+                  stream={streamRef.current}
+                  blurEnabled={backgroundBlurOn}
+                  muted={true}
                   className="meet-webcam-feed"
-                  data-testid="meet-webcam-feed"
+                  testId="meet-webcam-feed"
+                  videoRefCallback={(el) => {
+                    videoRef.current = el;
+                  }}
                 />
               ) : (
-                <div className="meet-avatar-placeholder" data-testid="meet-avatar-circle">
-                  {name ? getInitials(name) : 'EU'}
+                <div className="meet-avatar-placeholder" data-testid="meet-avatar-circle" style={avatarUrl ? { padding: 0, overflow: 'hidden' } : undefined}>
+                  {avatarUrl ? (
+                    <img src={avatarUrl} alt={name || 'Avatar'} data-testid="meet-preview-avatar-img" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  ) : (
+                    name ? getInitials(name) : 'EU'
+                  )}
                 </div>
               )}
 
@@ -413,6 +446,17 @@ export default function MeetPreJoinScreen({
                 >
                   <Sparkles size={20} />
                 </button>
+
+                <button
+                  type="button"
+                  className={`meet-ctrl-btn ${backgroundBlurOn ? 'noise-active' : 'subtle'}`}
+                  onClick={toggleBackgroundBlur}
+                  data-testid="btn-meet-bg-blur"
+                  title={backgroundBlurOn ? 'Desfoque de fundo ativado (clique para desativar)' : 'Desfocar o fundo da câmera'}
+                  aria-label="Desfocar Fundo"
+                >
+                  <ScanFace size={20} />
+                </button>
               </div>
             </div>
 
@@ -434,6 +478,9 @@ export default function MeetPreJoinScreen({
             setEmail={setEmail}
             selectedDdi={selectedDdi}
             setSelectedDdi={setSelectedDdi}
+            avatarUrl={avatarUrl}
+            onAvatarFileChange={handleAvatarFileChange}
+            onRemoveAvatar={handleRemoveAvatar}
             submitting={submitting}
             onSubmit={handleSubmit}
           />

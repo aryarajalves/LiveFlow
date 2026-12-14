@@ -1,15 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { Server, Database, Terminal, Sliders } from 'lucide-react';
+import { Server, Database, Terminal, Sliders, Activity } from 'lucide-react';
 import InfrastructureManagement from '../infrastructure/InfrastructureManagement';
 import AutomatedBackup from '../AutomatedBackup';
 import LogManagement from '../LogManagement';
+import PlatformAuditTab from '../system-audit/PlatformAuditTab';
 import './system-management.css';
 
-export default function SystemManagement({ currentUser, initialSubtab = 'infrastructure' }) {
+export default function SystemManagement({ currentUser, initialSubtab = 'infrastructure', onNavigateTab }) {
   const [activeSubtab, setActiveSubtab] = useState(initialSubtab);
 
   useEffect(() => {
-    if (initialSubtab && ['infrastructure', 'backup', 'logs'].includes(initialSubtab)) {
+    if (initialSubtab && ['infrastructure', 'backup', 'logs', 'audit'].includes(initialSubtab)) {
       setActiveSubtab(initialSubtab);
     }
   }, [initialSubtab]);
@@ -67,6 +68,18 @@ export default function SystemManagement({ currentUser, initialSubtab = 'infrast
             <Terminal size={16} />
             <span>Gerenciamento de Logs</span>
           </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSubtab === 'audit'}
+            className={`system-tab-btn ${activeSubtab === 'audit' ? 'active' : ''}`}
+            onClick={() => setActiveSubtab('audit')}
+            data-testid="system-subtab-audit"
+          >
+            <Activity size={16} />
+            <span>Auditoria da Plataforma</span>
+          </button>
         </div>
       </div>
 
@@ -80,6 +93,11 @@ export default function SystemManagement({ currentUser, initialSubtab = 'infrast
         )}
         {activeSubtab === 'logs' && (
           <LogManagement currentUser={currentUser} />
+        )}
+        {activeSubtab === 'audit' && (
+          <PlatformAuditTab
+            onNavigateEntity={onNavigateTab ? () => onNavigateTab('webinars') : undefined}
+          />
         )}
       </div>
     </div>

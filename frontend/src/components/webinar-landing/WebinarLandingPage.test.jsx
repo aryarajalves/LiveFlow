@@ -490,6 +490,14 @@ describe('WebinarLandingPage (Página de Inscrição & Captura de Leads)', () =>
       // Clica para reativar
       fireEvent.click(sparkleBtn);
       expect(sparkleBtn).toHaveClass('noise-active');
+
+      // Alterna o desfoque de fundo da câmera (Background Blur estilo Google Meet)
+      const blurBtn = screen.getByTestId('btn-meet-bg-blur');
+      expect(blurBtn).toBeInTheDocument();
+      expect(screen.queryByTestId('badge-bg-blur-active')).not.toBeInTheDocument();
+      fireEvent.click(blurBtn);
+      expect(blurBtn).toHaveClass('noise-active');
+      expect(screen.getByTestId('badge-bg-blur-active')).toHaveTextContent('Fundo desfocado');
     });
 
     it('permite abrir os menus e selecionar dispositivos reais de microfone, alto-falante e câmera', async () => {

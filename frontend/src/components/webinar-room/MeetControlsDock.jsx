@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Mic,
   MicOff,
@@ -12,8 +12,11 @@ import {
   MessageSquare,
   PhoneOff,
   Sparkles,
-  Volume2,
+  ScanFace,
+  MoreVertical,
+  UserCog,
 } from 'lucide-react';
+import MeetReactionsPicker from './MeetReactionsPicker';
 
 export default function MeetControlsDock({
   micOn,
@@ -22,7 +25,10 @@ export default function MeetControlsDock({
   onToggleCamera,
   noiseSuppressionOn,
   onToggleNoiseSuppression,
+  backgroundBlurOn = false,
+  onToggleBackgroundBlur,
   isSharingScreen,
+  canShareScreen = true,
   onToggleScreenShare,
   isRecording,
   onToggleRecording,
@@ -30,14 +36,33 @@ export default function MeetControlsDock({
   onToggleHandRaise,
   hasRaisedHandsAnywhere = false,
   totalParticipants = 1,
+  canViewParticipants = true,
   onOpenParticipantsModal,
+  onOpenProfileModal,
   isChatOpen,
   onToggleChat,
+  onSendReaction,
   onLeave,
 }) {
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const menuWrapRef = useRef(null);
+
+  useEffect(() => {
+    if (!moreMenuOpen) return undefined;
+    const handleOutsideClick = (e) => {
+      if (menuWrapRef.current && !menuWrapRef.current.contains(e.target)) {
+        setMoreMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [moreMenuOpen]);
+
+  const hasActiveMoreFeature = Boolean(isRecording || backgroundBlurOn || hasRaisedHandsAnywhere);
+
   return (
     <div className="meet-bottom-dock" data-testid="meet-bottom-dock">
-      {/* 1. Microfone */}
+      {/* 1. Microfone (Essencial) */}
       <button
         type="button"
         className={`meet-dock-btn ${!micOn ? 'is-off' : ''}`}
@@ -49,22 +74,7 @@ export default function MeetControlsDock({
         {micOn ? <Mic size={19} /> : <MicOff size={19} />}
       </button>
 
-      {/* 2. Supressor de Ruído */}
-      <button
-        type="button"
-        className={`meet-dock-btn ${noiseSuppressionOn ? 'is-noise-on' : 'is-noise-off'}`}
-        onClick={onToggleNoiseSuppression}
-        data-testid="btn-meet-noise-suppression"
-        title={noiseSuppressionOn ? 'Supressor de ruído ativado (filtrando ecos e ruídos de fundo)' : 'Ativar supressor de ruído'}
-        aria-label="Supressor de Ruído"
-      >
-        <Sparkles size={17} />
-        <span className="dock-pill-label">
-          {noiseSuppressionOn ? 'Supressor Ativo' : 'Supressor'}
-        </span>
-      </button>
-
-      {/* 3. Câmera */}
+      {/* 2. Câmera (Essencial) */}
       <button
         type="button"
         className={`meet-dock-btn ${!cameraOn ? 'is-off' : ''}`}
@@ -76,33 +86,31 @@ export default function MeetControlsDock({
         {cameraOn ? <Video size={19} /> : <VideoOff size={19} />}
       </button>
 
-      {/* 4. Compartilhar Tela */}
+      {/* 3. Compartilhar Tela (Essencial) */}
       <button
         type="button"
         className={`meet-dock-btn ${isSharingScreen ? 'is-active-feature' : ''}`}
         onClick={onToggleScreenShare}
+        disabled={!canShareScreen && !isSharingScreen}
         data-testid="btn-meet-screenshare"
-        title={isSharingScreen ? 'Parar apresentação' : 'Compartilhar tela'}
+        title={
+          !canShareScreen && !isSharingScreen
+            ? 'Compartilhamento de tela bloqueado (aguarde liberação de um administrador)'
+            : isSharingScreen
+              ? 'Parar apresentação'
+              : 'Compartilhar tela'
+        }
         aria-label="Compartilhar Tela"
+        style={!canShareScreen && !isSharingScreen ? { opacity: 0.45, cursor: 'not-allowed' } : undefined}
       >
         <MonitorUp size={18} />
-        <span>{isSharingScreen ? 'Parar Tela' : 'Compartilhar Tela'}</span>
+        <span>{isSharingScreen ? 'Parar Tela' : !canShareScreen ? 'Tela Bloqueada' : 'Compartilhar Tela'}</span>
       </button>
 
-      {/* 5. Gravação */}
-      <button
-        type="button"
-        className={`meet-dock-btn ${isRecording ? 'is-recording' : ''}`}
-        onClick={onToggleRecording}
-        data-testid="btn-meet-record"
-        title={isRecording ? 'Parar gravação' : 'Gravar reunião'}
-        aria-label="Gravação"
-      >
-        {isRecording ? <Square size={16} /> : <CircleDot size={18} />}
-        <span>{isRecording ? 'Parar Gravação' : 'Gravar'}</span>
-      </button>
+      {/* 3.5 Reações ao Vivo (Estilo Google Meet) */}
+      <MeetReactionsPicker onSendReaction={onSendReaction} />
 
-      {/* 6. Levantar a Mão */}
+      {/* 4. Levantar a Mão (Essencial) */}
       <button
         type="button"
         className={`meet-dock-btn btn-raise-hand ${isHandRaised ? 'is-hand-active' : ''}`}
@@ -115,21 +123,7 @@ export default function MeetControlsDock({
         <span>{isHandRaised ? 'Mão Levantada' : 'Levantar Mão'}</span>
       </button>
 
-      {/* 7. Lista de Participantes */}
-      <button
-        type="button"
-        className={`meet-dock-btn ${hasRaisedHandsAnywhere ? 'has-hand-alert' : ''}`}
-        onClick={onOpenParticipantsModal}
-        data-testid="btn-dock-participants"
-        title="Ver participantes da reunião e moderação"
-        aria-label="Participantes"
-      >
-        <Users size={18} />
-        <span>Pessoas ({totalParticipants})</span>
-        {hasRaisedHandsAnywhere && <span className="dock-hand-notify-dot" title="Há mãos levantadas" />}
-      </button>
-
-      {/* 8. Chat */}
+      {/* 5. Chat (Essencial) */}
       {onToggleChat && (
         <button
           type="button"
@@ -144,7 +138,134 @@ export default function MeetControlsDock({
         </button>
       )}
 
-      {/* 9. Sair da Reunião */}
+      {/* 6. Mais Opções (Agrupa os demais recursos estilo Google Meet) */}
+      <div ref={menuWrapRef} style={{ position: 'relative', display: 'inline-flex' }}>
+        <button
+          type="button"
+          className={`meet-dock-btn ${moreMenuOpen ? 'is-active-feature' : ''}`}
+          onClick={() => setMoreMenuOpen((prev) => !prev)}
+          data-testid="btn-meet-more-options"
+          title="Mais opções"
+          aria-label="Mais opções"
+          style={{ position: 'relative' }}
+        >
+          <MoreVertical size={18} />
+          <span>Mais opções</span>
+          {hasActiveMoreFeature && (
+            <span
+              className="dock-hand-notify-dot"
+              style={{
+                backgroundColor: isRecording ? '#ea4335' : hasRaisedHandsAnywhere ? '#facc15' : '#8ab4f8',
+                boxShadow: 'none',
+              }}
+            />
+          )}
+        </button>
+
+        {moreMenuOpen && (
+          <div
+            data-testid="meet-more-options-menu"
+            style={{
+              position: 'absolute',
+              bottom: 'calc(100% + 12px)',
+              left: '50%',
+              transform: 'translateX(-50%)',
+              minWidth: '235px',
+              background: '#202124',
+              border: '1px solid rgba(255, 255, 255, 0.14)',
+              borderRadius: '14px',
+              padding: '8px',
+              boxShadow: '0 16px 40px rgba(0, 0, 0, 0.65)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '4px',
+              zIndex: 100,
+            }}
+          >
+            {/* Supressor de Ruído */}
+            <button
+              type="button"
+              className={`meet-dock-btn ${noiseSuppressionOn ? 'is-noise-on' : 'is-noise-off'}`}
+              onClick={onToggleNoiseSuppression}
+              data-testid="btn-meet-noise-suppression"
+              style={{ width: '100%', justifyContent: 'flex-start', borderRadius: '10px', height: '40px' }}
+            >
+              <Sparkles size={16} />
+              <span className="dock-pill-label">
+                {noiseSuppressionOn ? 'Supressor Ativo' : 'Supressor'}
+              </span>
+            </button>
+
+            {/* Desfocar Fundo */}
+            {onToggleBackgroundBlur && (
+              <button
+                type="button"
+                className={`meet-dock-btn ${backgroundBlurOn ? 'is-noise-on' : 'is-noise-off'}`}
+                onClick={onToggleBackgroundBlur}
+                data-testid="btn-meet-bg-blur"
+                style={{ width: '100%', justifyContent: 'flex-start', borderRadius: '10px', height: '40px' }}
+              >
+                <ScanFace size={16} />
+                <span className="dock-pill-label">
+                  {backgroundBlurOn ? 'Fundo Borrado' : 'Borrar Fundo'}
+                </span>
+              </button>
+            )}
+
+            {/* Gravação */}
+            <button
+              type="button"
+              className={`meet-dock-btn ${isRecording ? 'is-recording' : ''}`}
+              onClick={() => {
+                onToggleRecording();
+                setMoreMenuOpen(false);
+              }}
+              data-testid="btn-meet-record"
+              style={{ width: '100%', justifyContent: 'flex-start', borderRadius: '10px', height: '40px' }}
+            >
+              {isRecording ? <Square size={15} /> : <CircleDot size={16} />}
+              <span>{isRecording ? 'Parar Gravação' : 'Gravar Reunião'}</span>
+            </button>
+
+            {/* Lista de Participantes (Apenas Admin e Super Admin) */}
+            {canViewParticipants && (
+              <button
+                type="button"
+                className={`meet-dock-btn ${hasRaisedHandsAnywhere ? 'has-hand-alert' : ''}`}
+                onClick={() => {
+                  onOpenParticipantsModal();
+                  setMoreMenuOpen(false);
+                }}
+                data-testid="btn-dock-participants"
+                style={{ width: '100%', justifyContent: 'flex-start', borderRadius: '10px', height: '40px' }}
+              >
+                <Users size={16} />
+                <span>Pessoas ({totalParticipants})</span>
+                {hasRaisedHandsAnywhere && <span className="dock-hand-notify-dot" title="Há mãos levantadas" />}
+              </button>
+            )}
+
+            {/* Editar Minhas Informações (Nome, Foto/Logo e WhatsApp) */}
+            {onOpenProfileModal && (
+              <button
+                type="button"
+                className="meet-dock-btn is-noise-off"
+                onClick={() => {
+                  onOpenProfileModal();
+                  setMoreMenuOpen(false);
+                }}
+                data-testid="btn-meet-edit-profile"
+                style={{ width: '100%', justifyContent: 'flex-start', borderRadius: '10px', height: '40px' }}
+              >
+                <UserCog size={16} />
+                <span>Minhas Informações</span>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* 7. Sair da Reunião (Essencial) */}
       {onLeave && (
         <button
           type="button"

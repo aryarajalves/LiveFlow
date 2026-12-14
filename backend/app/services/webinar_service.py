@@ -83,6 +83,36 @@ def generate_b2_video_upload_url(filename: str, content_type: str = "video/mp4")
         raise ValueError(f"Falha na comunicação com o Backblaze B2: {str(e)}")
 
 
+def delete_b2_video_object(s3_key: str) -> bool:
+    """Remove um arquivo de vídeo/gravação diretamente do bucket no Backblaze B2."""
+    if not s3_key:
+        return False
+
+    if not is_b2_configured():
+        logger.warning(f"Backblaze B2 não configurado; ignorando exclusão remota de {s3_key}.")
+        return False
+
+    s3 = get_s3_client()
+    bucket = settings.B2_BUCKET_NAME
+    if not s3 or not bucket:
+        return False
+
+    try:
+        s3.delete_object(Bucket=bucket, Key=s3_key)
+        logger.info(f"Arquivo de vídeo removido do Backblaze B2 com sucesso: {s3_key}")
+        return True
+    except ClientError as e:
+        err_code = e.response.get("Error", {}).get("Code", "")
+        if err_code in ("NoSuchKey", "404"):
+            logger.info(f"Objeto {s3_key} já não existia no Backblaze B2.")
+            return True
+        logger.error(f"Erro ao excluir objeto {s3_key} no Backblaze B2: {e}")
+        raise RuntimeError(f"Falha ao remover gravação no Backblaze B2: {e}")
+    except Exception as e:
+        logger.error(f"Erro inesperado ao excluir objeto {s3_key} no Backblaze B2: {e}")
+        raise RuntimeError(f"Falha ao remover gravação no Backblaze B2: {e}")
+
+
 def calculate_master_clock(webinar: Webinar, now_utc: datetime = None) -> Dict[str, Any]:
     """
     Calcula a posição exata da linha do tempo da live gravada (Master Clock)
@@ -146,6 +176,7 @@ def calculate_master_clock(webinar: Webinar, now_utc: datetime = None) -> Dict[s
     return {
         "slug": webinar.slug,
         "title": webinar.title,
+        "owner_id": getattr(webinar, "user_id", None),
         "video_url": webinar.video_url,
         "transmission_type": getattr(webinar, "transmission_type", "recorded") or "recorded",
         "meet_url": getattr(webinar, "meet_url", None),

@@ -2,7 +2,7 @@
 Modelos SQLAlchemy para o ecossistema de Webinars (Lives Simuladas / Evergreen).
 """
 from datetime import datetime, timezone
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, Text, JSON
+from sqlalchemy import Column, Integer, BigInteger, String, Boolean, DateTime, ForeignKey, Text, JSON
 from sqlalchemy.orm import relationship
 from app.core.database import Base
 
@@ -40,6 +40,7 @@ class Webinar(Base):
     chat_messages = relationship("WebinarChatMessage", back_populates="webinar", cascade="all, delete-orphan", order_by="WebinarChatMessage.offset_seconds")
     offers = relationship("WebinarOffer", back_populates="webinar", cascade="all, delete-orphan")
     attendees = relationship("WebinarAttendee", back_populates="webinar", cascade="all, delete-orphan")
+    meet_chat_messages = relationship("MeetChatMessage", back_populates="webinar", cascade="all, delete-orphan", order_by="MeetChatMessage.created_at_ms")
 
 
 class WebinarChatMessage(Base):
@@ -94,3 +95,21 @@ class WebinarAttendee(Base):
     created_at = Column(DateTime, default=utc_now, nullable=False)
 
     webinar = relationship("Webinar", back_populates="attendees")
+
+
+class MeetChatMessage(Base):
+    __tablename__ = "meet_chat_messages"
+
+    id = Column(Integer, primary_key=True, index=True)
+    webinar_id = Column(Integer, ForeignKey("webinars.id", ondelete="CASCADE"), nullable=False, index=True)
+    message_uid = Column(String(100), nullable=False, index=True)
+    channel = Column(String(20), default="general", nullable=False, index=True)  # 'general' ou 'admin'
+    author_name = Column(String(120), nullable=False)
+    author_phone = Column(String(30), nullable=True)
+    text = Column(Text, nullable=False)
+    parent_uid = Column(String(100), nullable=True, index=True)
+    reactions = Column(JSON, default=dict, nullable=False)
+    created_at_ms = Column(BigInteger, nullable=False, index=True)
+    created_at = Column(DateTime, default=utc_now, nullable=False)
+
+    webinar = relationship("Webinar", back_populates="meet_chat_messages")

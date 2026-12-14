@@ -21,7 +21,7 @@ export default function Sidebar({ activeTab = 'webinars', onSelectTab, user, onL
               id: 'system',
               label: 'Sistema & Infraestrutura',
               icon: Sliders,
-              matches: ['system', 'infrastructure', 'backup', 'logs'],
+              matches: ['system', 'infrastructure', 'backup', 'logs', 'audit'],
             },
           ],
         },

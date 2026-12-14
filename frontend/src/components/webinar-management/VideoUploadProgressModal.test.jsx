@@ -130,4 +130,28 @@ describe('VideoUploadProgressModal Component', () => {
     expect(screen.getByTestId('upload-stat-speed')).toHaveTextContent('500 KB/s');
     expect(screen.getByTestId('upload-stat-eta')).toHaveTextContent('~3m 5s restantes');
   });
+
+  it('deve iniciar em segundo plano sem backdrop quando defaultMinimized for true e permitir expandir/minimizar', () => {
+    render(
+      <VideoUploadProgressModal
+        isOpen={true}
+        fileName="video-2plano.mp4"
+        fileSize={52428800}
+        loadedBytes={10485760}
+        percent={20}
+        status="uploading"
+        defaultMinimized={true}
+        onCancel={vi.fn()}
+      />
+    );
+
+    expect(screen.getByTestId('upload-background-widget')).toBeInTheDocument();
+    expect(screen.queryByTestId('upload-progress-backdrop')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('btn-upload-expand'));
+    expect(screen.getByTestId('upload-progress-backdrop')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('btn-upload-minimize'));
+    expect(screen.getByTestId('upload-background-widget')).toBeInTheDocument();
+  });
 });

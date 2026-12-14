@@ -383,7 +383,9 @@ def test_register_lead_and_list_with_idor():
     # Produtor 1 (dono) lista os inscritos
     list_res = client.get(f"/api/v1/webinars/{webinar_id}/attendees", headers={"Authorization": f"Bearer {token_p1}"})
     assert list_res.status_code == 200
-    attendees = list_res.json()
+    attendees_payload = list_res.json()
+    attendees = attendees_payload["items"]
+    assert attendees_payload["total"] == 1
     assert len(attendees) == 1
     assert attendees[0]["name"] == "Maria Silva"
 
@@ -471,19 +473,22 @@ def test_live_meeting_websocket_signaling():
     slug = "sala-webrtc-teste"
 
     with client.websocket_connect(f"/api/v1/webinars/public/{slug}/ws?peer_id=peer-a&user_name=Aryaraj") as ws_a:
-        # Peer A conecta e recebe a lista de peers vazia
+        # Peer A conecta e recebe a lista de peers vazia (1º usuário é Super Admin)
         data_a = ws_a.receive_json()
         assert data_a["type"] == "room_peers"
         assert len(data_a["peers"]) == 0
+        assert data_a["is_super_admin"] is True
 
-        # Peer B conecta na mesma sala
+        # Peer B conecta na mesma sala (2º usuário não é Super Admin)
         with client.websocket_connect(f"/api/v1/webinars/public/{slug}/ws?peer_id=peer-b&user_name=Hokage") as ws_b:
             # Peer B recebe a lista contendo Peer A
             data_b = ws_b.receive_json()
             assert data_b["type"] == "room_peers"
+            assert data_b["is_super_admin"] is False
             assert len(data_b["peers"]) == 1
             assert data_b["peers"][0]["peer_id"] == "peer-a"
             assert data_b["peers"][0]["user_name"] == "Aryaraj"
+            assert data_b["peers"][0]["is_super_admin"] is True
 
             # Peer A recebe notificação que Peer B entrou
             joined_b = ws_a.receive_json()
@@ -508,6 +513,181 @@ def test_live_meeting_websocket_signaling():
         left_b = ws_a.receive_json()
         assert left_b["type"] == "peer_left"
         assert left_b["peer_id"] == "peer-b"
+
+
+def test_save_and_list_meeting_recordings():
+    """Valida o salvamento e listagem das gravações da reunião (LiveFlow Meet / Backblaze B2)."""
+    token = get_auth_token("produtor1@hotwebinar.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    slug = "meet-rec-teste"
+    create_res = client.post(
+        "/api/v1/webinars",
+        headers=headers,
+        json={
+            "title": "Reunião com Gravação",
+            "slug": slug,
+            "transmission_type": "live_meeting",
+            "schedule_type": "instant",
+            "duration_seconds": 1800,
+            "base_viewers": 100,
+            "status": "active",
+        },
+    )
+    assert create_res.status_code == 201
+    webinar_id = create_res.json()["id"]
+
+    rec_res = client.post(
+        f"/api/v1/webinars/public/{slug}/recordings",
+        json={
+            "id": "rec-test-1",
+            "title": "Gravação Oficial",
+            "video_url": "https://s3.us-west-004.backblazeb2.com/bucket/hotwebinar/videos/rec1.webm",
+            "s3_key": "hotwebinar/videos/rec1.webm",
+            "duration_seconds": 125,
+            "recorded_by": "Aryaraj",
+        },
+    )
+    assert rec_res.status_code == 201
+    assert rec_res.json()["storage"] == "backblaze_b2"
+
+    list_res = client.get(f"/api/v1/webinars/{webinar_id}/recordings", headers=headers)
+    assert list_res.status_code == 200
+    items = list_res.json()
+    assert len(items) == 1
+    assert items[0]["id"] == "rec-test-1"
+    assert items[0]["s3_key"] == "hotwebinar/videos/rec1.webm"
+
+
+def test_webrtc_super_admin_transfer_and_failover():
+    """Valida a transferência manual de Super Admin e o failover automático caso o Super Admin caia."""
+    slug = "sala-failover-superadmin"
+
+    with client.websocket_connect(f"/api/v1/webinars/public/{slug}/ws?peer_id=peer-host&user_name=Host1") as ws_host:
+        host_init = ws_host.receive_json()
+        assert host_init["is_super_admin"] is True
+
+        with client.websocket_connect(f"/api/v1/webinars/public/{slug}/ws?peer_id=peer-guest&user_name=Guest") as ws_guest:
+            ws_guest.receive_json()
+            ws_host.receive_json()  # peer_joined
+
+            with client.websocket_connect(f"/api/v1/webinars/public/{slug}/ws?peer_id=peer-admin&user_name=AdminVivo") as ws_admin:
+                ws_admin.receive_json()
+                ws_host.receive_json()  # peer_joined
+                ws_guest.receive_json()  # peer_joined
+
+                # Host promove peer-admin a Admin da Live
+                ws_host.send_json({"type": "admin_role", "target_peer": "peer-admin", "is_admin": True})
+                ws_admin.receive_json()  # admin_role
+                ws_guest.receive_json()  # admin_role
+
+                # Quando o Super Admin (ws_host) desconecta/cai, o Super Admin passa para o Admin ao vivo (peer-admin)
+                ws_host.close()
+
+                msg1 = ws_admin.receive_json()
+                msg2 = ws_admin.receive_json()
+                events = [msg1, msg2]
+                failover_evt = next(e for e in events if e["type"] == "super_admin_transferred")
+                assert failover_evt["new_super_admin_peer"] == "peer-admin"
+                assert failover_evt["reason"] == "disconnect"
+
+
+def test_rename_meeting_recording_com_protecao_idor():
+    """Valida a renomeação de gravação do Meet pelo dono e o bloqueio IDOR para outro usuário."""
+    p1_headers = {"Authorization": f"Bearer {get_auth_token('produtor1@hotwebinar.com')}"}
+    p2_headers = {"Authorization": f"Bearer {get_auth_token('produtor2@hotwebinar.com')}"}
+
+    create_res = client.post(
+        "/api/v1/webinars",
+        json={"title": "Sala Gravações", "slug": "sala-gravacoes-rename", "transmission_type": "live_meeting"},
+        headers=p1_headers,
+    )
+    assert create_res.status_code == 201
+    webinar_id = create_res.json()["id"]
+
+    rec_res = client.post(
+        "/api/v1/webinars/public/sala-gravacoes-rename/recordings",
+        json={"id": "rec-rename-1", "title": "Original", "duration_seconds": 45},
+    )
+    assert rec_res.status_code == 201
+
+    # Outro produtor não pode renomear (403)
+    forbidden = client.patch(
+        f"/api/v1/webinars/{webinar_id}/recordings/rec-rename-1",
+        json={"title": "Invasão"},
+        headers=p2_headers,
+    )
+    assert forbidden.status_code == 403
+
+    # Dono renomeia com sucesso
+    ok_res = client.patch(
+        f"/api/v1/webinars/{webinar_id}/recordings/rec-rename-1",
+        json={"title": "Mentoria Parte 1"},
+        headers=p1_headers,
+    )
+    assert ok_res.status_code == 200
+    assert ok_res.json()["title"] == "Mentoria Parte 1"
+
+
+def test_delete_meeting_recording_remove_banco_e_backblaze_com_idor():
+    """Valida exclusão de gravação do banco e do Backblaze B2 pelo dono, com bloqueio IDOR."""
+    from unittest.mock import patch
+
+    p1_headers = {"Authorization": f"Bearer {get_auth_token('produtor1@hotwebinar.com')}"}
+    p2_headers = {"Authorization": f"Bearer {get_auth_token('produtor2@hotwebinar.com')}"}
+
+    create_res = client.post(
+        "/api/v1/webinars",
+        json={"title": "Sala Delete", "slug": "sala-gravacoes-delete", "transmission_type": "live_meeting"},
+        headers=p1_headers,
+    )
+    assert create_res.status_code == 201
+    webinar_id = create_res.json()["id"]
+
+    rec_res = client.post(
+        "/api/v1/webinars/public/sala-gravacoes-delete/recordings",
+        json={
+            "id": "rec-del-1",
+            "title": "Gravação para Excluir",
+            "video_url": "https://cdn.exemplo.com/hotwebinar/videos/rec-del-1.webm",
+            "s3_key": "hotwebinar/videos/rec-del-1.webm",
+            "duration_seconds": 35,
+        },
+    )
+    assert rec_res.status_code == 201
+
+    # Outro produtor não pode excluir (403)
+    forbidden = client.delete(
+        f"/api/v1/webinars/{webinar_id}/recordings/rec-del-1",
+        headers=p2_headers,
+    )
+    assert forbidden.status_code == 403
+
+    # Dono exclui e dispara remoção no bucket Backblaze B2
+    with patch("app.services.webinar_service.is_b2_configured", return_value=True), \
+         patch("app.services.webinar_service.get_s3_client") as mock_s3, \
+         patch("app.services.webinar_service.settings") as mock_settings:
+        mock_settings.B2_BUCKET_NAME = "meu-bucket-real"
+        del_res = client.delete(
+            f"/api/v1/webinars/{webinar_id}/recordings/rec-del-1",
+            headers=p1_headers,
+        )
+        assert del_res.status_code == 200
+        body = del_res.json()
+        assert body["status"] == "ok"
+        assert body["deleted_id"] == "rec-del-1"
+        assert body["b2_deleted"] is True
+        assert body["s3_key"] == "hotwebinar/videos/rec-del-1.webm"
+        mock_s3.return_value.delete_object.assert_called_once_with(
+            Bucket="meu-bucket-real",
+            Key="hotwebinar/videos/rec-del-1.webm",
+        )
+
+    # Listagem fica vazia após exclusão
+    list_res = client.get(f"/api/v1/webinars/{webinar_id}/recordings", headers=p1_headers)
+    assert list_res.status_code == 200
+    assert list_res.json() == []
+
+
 
 
 

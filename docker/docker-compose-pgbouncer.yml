@@ -1,0 +1,20 @@
+name: hotwebina-pgbouncer
+
+services:
+  pgbouncer:
+    image: edoburu/pgbouncer:latest
+    container_name: hotwebina-pgbouncer
+    restart: unless-stopped
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_USER: postgres
+      DB_PASSWORD: postgrespassword
+      DB_NAME: hotwebina
+      POOL_MODE: transaction
+      MAX_CLIENT_CONN: "1000"
+      DEFAULT_POOL_SIZE: "40"
+      RESERVE_POOL_SIZE: "10"
+      AUTH_TYPE: scram-sha-256
+    ports:
+      - "6433:6432"

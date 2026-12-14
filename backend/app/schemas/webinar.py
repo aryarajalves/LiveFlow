@@ -90,6 +90,7 @@ class WebinarOut(WebinarBase):
 class WebinarSyncResponse(BaseModel):
     slug: str
     title: str
+    owner_id: Optional[int] = None
     video_url: Optional[str] = None
     transmission_type: str = "recorded"
     meet_url: Optional[str] = None
@@ -133,8 +134,23 @@ class AttendeeOut(BaseModel):
     watch_time_seconds: int = 0
     clicked_offer: bool = False
     meet_url: Optional[str] = None
+    utm_source: Optional[str] = None
     created_at: datetime
     model_config = ConfigDict(from_attributes=True)
+
+
+class PaginatedAttendeesResponse(BaseModel):
+    items: List[AttendeeOut]
+    total: int
+    page: int
+    limit: int
+    total_pages: int
+
+
+class PublicAudienceChatCreate(BaseModel):
+    author_name: str = Field(min_length=1, max_length=120)
+    author_phone: Optional[str] = Field(default="", max_length=30)
+    text: str = Field(min_length=1, max_length=2000)
 
 class WebinarLandingInfo(BaseModel):
     slug: str

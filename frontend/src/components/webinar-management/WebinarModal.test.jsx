@@ -1,6 +1,7 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import WebinarModal from './WebinarModal';
+import { ToastProvider } from '../../context/ToastContext';
 
 describe('WebinarModal Component', () => {
   const mockWebinar = {
@@ -77,25 +78,39 @@ describe('WebinarModal Component', () => {
     expect(screen.getByTestId('tab-general-settings')).toBeInTheDocument();
     expect(screen.getByTestId('tab-landing-settings')).toBeInTheDocument();
     expect(screen.getByTestId('tab-attendees-settings')).toBeInTheDocument();
+
+    // Em reunião ao vivo, Duração Total e Audiência Inicial não são exibidos
+    expect(screen.queryByTestId('input-webinar-duration')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('input-webinar-viewers')).not.toBeInTheDocument();
+    expect(screen.getByTestId('select-webinar-status')).toBeInTheDocument();
   });
 
-  it('ao inicializar com Reunião ao Vivo, não deve renderizar abas de chat e oferta', () => {
+  it('ao inicializar com Reunião ao Vivo, não deve renderizar abas de chat e oferta nem duração/audiência', () => {
     const handleClose = vi.fn();
     const handleSave = vi.fn();
 
     render(
-      <WebinarModal
-        isOpen={true}
-        initialData={{ ...mockWebinar, transmissionType: 'live_meeting' }}
-        onClose={handleClose}
-        onSave={handleSave}
-      />
+      <ToastProvider>
+        <WebinarModal
+          isOpen={true}
+          initialData={{ ...mockWebinar, transmissionType: 'live_meeting' }}
+          onClose={handleClose}
+          onSave={handleSave}
+        />
+      </ToastProvider>
     );
 
     expect(screen.queryByTestId('tab-chat-settings')).not.toBeInTheDocument();
     expect(screen.queryByTestId('tab-offer-settings')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('input-webinar-duration')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('input-webinar-viewers')).not.toBeInTheDocument();
+    expect(screen.getByTestId('select-webinar-status')).toBeInTheDocument();
     expect(screen.getByTestId('tab-general-settings')).toBeInTheDocument();
     expect(screen.getByTestId('tab-landing-settings')).toBeInTheDocument();
     expect(screen.getByTestId('tab-attendees-settings')).toBeInTheDocument();
+    expect(screen.getByTestId('tab-recordings-settings')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('tab-recordings-settings'));
+    expect(screen.getByTestId('pane-recordings')).toBeInTheDocument();
   });
 });

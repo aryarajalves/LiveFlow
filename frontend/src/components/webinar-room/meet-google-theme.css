@@ -1,0 +1,372 @@
+/* ==========================================================================
+   Tema Visual Google Meet Dark (#131314) para LiveFlow Meet
+   - Fundo contínuo escuro, palco centralizado 16:9 arredondado e sem faixas pretas
+   - Dock inferior em pílula e chat lateral em grafite escuro
+   ========================================================================== */
+
+.webinar-room-page.is-live-meeting {
+  background: #131314;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.webinar-room-page.is-live-meeting .webinar-room-grid {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.webinar-room-page.is-live-meeting .webinar-main-column {
+  padding: 0;
+  background: #131314;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.webinar-room-page.is-live-meeting .live-meeting-container {
+  background: #131314;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  height: 100%;
+  min-height: 0;
+}
+
+/* Barra superior minimalista */
+.webinar-room-page.is-live-meeting .live-meeting-topbar {
+  background: #131314;
+  border-bottom: none;
+  padding: 12px 20px 6px;
+}
+
+.webinar-room-page.is-live-meeting .btn-meeting-action {
+  background: #28292c;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 9999px;
+  padding: 6px 14px;
+  color: #e3e3e3;
+}
+
+.webinar-room-page.is-live-meeting .btn-meeting-action:hover {
+  background: #36383c;
+  color: #ffffff;
+}
+
+/* Palco central 16:9 sem faixas pretas e sem sobreposição */
+.webinar-room-page.is-live-meeting .meet-stage-area {
+  background: #131314;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 20px 6px;
+  gap: 10px;
+  justify-content: center;
+}
+
+.webinar-room-page.is-live-meeting .meet-grid-stage.is-solo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.webinar-room-page.is-live-meeting .meet-grid-stage.is-solo .meet-participant-tile {
+  width: min(100%, calc(72vh * 16 / 9), 1060px);
+  aspect-ratio: 16 / 9;
+  height: auto;
+  min-height: 0;
+  max-height: 74vh;
+  border-radius: 18px;
+  background: #1e1f22;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+}
+
+.webinar-room-page.is-live-meeting .meet-grid-stage.is-multi {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  width: 100%;
+  display: grid;
+  gap: 10px;
+  align-content: stretch;
+  justify-content: center;
+}
+
+.webinar-room-page.is-live-meeting .meet-grid-stage.grid-cols-2-row-1 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.webinar-room-page.is-live-meeting .meet-grid-stage.grid-cols-2-row-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+
+.webinar-room-page.is-live-meeting .meet-grid-stage.grid-cols-3-row-2 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+
+.webinar-room-page.is-live-meeting .meet-grid-stage.grid-cols-3-row-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+}
+
+.webinar-room-page.is-live-meeting .meet-grid-stage.is-multi .meet-participant-tile {
+  min-height: 0;
+  max-height: 100%;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 14px;
+  background: #1e1f22;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.webinar-room-page.is-live-meeting .meet-grid-stage.grid-cols-3-row-2 .meet-tile-avatar,
+.webinar-room-page.is-live-meeting .meet-grid-stage.grid-cols-3-row-3 .meet-tile-avatar {
+  width: 64px;
+  height: 64px;
+  font-size: 22px;
+}
+
+.meet-stage-pagination {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 0 auto;
+  padding: 5px 12px;
+  background: #1e1f22;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 9999px;
+}
+
+.meet-stage-page-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #28292c;
+  color: #e3e3e3;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.meet-stage-page-btn:hover:not(:disabled) {
+  background: #36383c;
+  color: #ffffff;
+}
+
+.meet-stage-page-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.meet-stage-page-indicator {
+  font-size: 12px;
+  font-weight: 600;
+  color: #c4c7c5;
+}
+
+.webinar-room-page.is-live-meeting .meet-participant-tile.is-maximized {
+  inset: 12px;
+  width: calc(100% - 24px);
+  height: calc(100% - 24px);
+  max-height: none;
+  aspect-ratio: auto;
+  border-radius: 16px;
+  background: #131314;
+}
+
+.webinar-room-page.is-live-meeting .meet-participant-tile.is-speaking {
+  border-color: #8ab4f8;
+  box-shadow: 0 0 0 2px #8ab4f8, 0 0 20px rgba(138, 180, 248, 0.35);
+}
+
+.webinar-room-page.is-live-meeting .meet-tile-video {
+  object-fit: cover;
+  background: #1e1f22;
+  max-height: none;
+}
+
+.webinar-room-page.is-live-meeting .meet-tile-screenshare {
+  object-fit: contain;
+  background: #0e0e10;
+  max-height: none;
+}
+
+.webinar-room-page.is-live-meeting .meet-participant-tile.is-maximized .meet-tile-video,
+.webinar-room-page.is-live-meeting .meet-participant-tile.is-maximized .meet-tile-screenshare {
+  object-fit: contain !important;
+  background: #131314;
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+}
+
+.webinar-room-page.is-live-meeting .meet-tile-label {
+  bottom: 14px;
+  left: 16px;
+  padding: 4px 6px;
+  background: transparent;
+  backdrop-filter: none;
+  font-size: 13px;
+  font-weight: 500;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
+/* Dock inferior flutuante em pílula */
+.webinar-room-page.is-live-meeting .meet-bottom-dock {
+  background: #1e1f22;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 9999px;
+  width: fit-content;
+  max-width: calc(100% - 32px);
+  margin: 8px auto 14px;
+  padding: 8px 14px;
+  gap: 10px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  flex-wrap: wrap;
+}
+
+.webinar-room-page.is-live-meeting .meet-dock-btn {
+  background: #333538;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  height: 42px;
+  min-width: 42px;
+  color: #e3e3e3;
+}
+
+.webinar-room-page.is-live-meeting .meet-dock-btn:hover {
+  background: #414347;
+}
+
+.webinar-room-page.is-live-meeting .meet-dock-btn.is-off {
+  background: #dc362e;
+  border-color: #dc362e;
+  color: #ffffff;
+}
+
+.webinar-room-page.is-live-meeting .meet-dock-btn.btn-hangup {
+  background: #dc362e;
+  border-color: #dc362e;
+  padding: 0 22px;
+  color: #ffffff;
+}
+
+.webinar-room-page.is-live-meeting .meet-dock-btn.btn-hangup:hover {
+  background: #c5221f;
+}
+
+/* Chat lateral em grafite escuro combinando com a sala */
+.webinar-room-page.is-live-meeting .webinar-side-column {
+  background: #1b1c1f;
+  border-left: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.webinar-room-page.is-live-meeting .chat-header {
+  background: #1e1f22;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.webinar-room-page.is-live-meeting .chat-channel-tabs {
+  background: #18191c;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.webinar-room-page.is-live-meeting .chat-message-item {
+  background: #242529;
+  border-color: rgba(255, 255, 255, 0.06);
+}
+
+.webinar-room-page.is-live-meeting .chat-input-form {
+  background: #1e1f22;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.webinar-room-page.is-live-meeting .chat-text-input {
+  background: #28292c;
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #e3e3e3;
+}
+
+/* Barra Flutuante de Reações no Dock & Animação sobre o Vídeo */
+.meet-reactions-bar {
+  position: absolute;
+  bottom: calc(100% + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background: #1e1f22;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 9999px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  z-index: 110;
+}
+
+.meet-reaction-emoji-btn {
+  background: transparent;
+  border: none;
+  font-size: 20px;
+  line-height: 1;
+  padding: 6px;
+  border-radius: 9999px;
+  cursor: pointer;
+  transition: transform 0.14s ease, background-color 0.14s ease;
+}
+
+.meet-reaction-emoji-btn:hover {
+  transform: scale(1.25);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.meet-tile-reactions-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 15;
+}
+
+.meet-floating-reaction {
+  position: absolute;
+  bottom: 24px;
+  font-size: 32px;
+  line-height: 1;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.5));
+  animation: meet-reaction-float 2.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes meet-reaction-float {
+  0% {
+    opacity: 0;
+    transform: translateY(12px) scale(0.7);
+  }
+  15% {
+    opacity: 1;
+    transform: translateY(-20px) scale(1.12);
+  }
+  75% {
+    opacity: 1;
+    transform: translateY(-140px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-210px) scale(0.92);
+  }
+}

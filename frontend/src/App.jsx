@@ -195,6 +195,8 @@ function App() {
     const params = new URLSearchParams(window.location.search);
     const slug = params.get('slug') || 'vendas-automaticas';
     const userName = params.get('name');
+    const leadId = params.get('lead_id') || '';
+    const userPhone = params.get('phone') || '';
 
     // Se o visitante ainda não se cadastrou, exibe primeiro a página de captura antes do vídeo
     if (!userName) {
@@ -202,7 +204,7 @@ function App() {
         <WebinarLandingPage
           slug={slug}
           onJoinLive={(lead) => {
-            window.location.href = `/live?slug=${lead.slug || slug}&name=${encodeURIComponent(lead.userName || '')}&lead_id=${lead.leadId || ''}`;
+            window.location.href = `/live?slug=${lead.slug || slug}&name=${encodeURIComponent(lead.userName || '')}&lead_id=${lead.leadId || ''}&phone=${encodeURIComponent(lead.phone || '')}`;
           }}
           onBack={() => {
             window.location.href = '/';
@@ -215,6 +217,10 @@ function App() {
       <WebinarRoom
         slug={slug}
         userName={userName}
+        leadId={leadId}
+        userPhone={userPhone}
+        isSuperAdmin={Boolean(user?.role === 'superadmin')}
+        currentUserId={user?.id ?? null}
         onBack={() => {
           window.location.href = '/';
         }}
