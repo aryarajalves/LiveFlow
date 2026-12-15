@@ -72,6 +72,10 @@ services:
       - LIVEKIT_URL=
       - LIVEKIT_API_KEY=
       - LIVEKIT_API_SECRET=
+
+      # [OPCIONAL / RECOMENDADO] OpenAI API (Transcrição Whisper, Roteiro IA, Etapas de Retenção e Chuva de Palmas)
+      - OPENAI_API_KEY=
+      - OPENAI_CHAT_MODEL=gpt-4o-mini
     deploy:
       # Configura o modo de deploy do backend
       mode: replicated
