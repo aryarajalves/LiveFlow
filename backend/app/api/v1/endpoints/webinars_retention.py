@@ -2,7 +2,7 @@
 Rotas de API para Rastreamento de Retenção em Tempo Real e Métricas do Funil de Webinars.
 """
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -11,7 +11,11 @@ from app.core.database import get_db
 from app.models.user import User
 from app.models.webinar import Webinar, WebinarAttendee
 from app.schemas.webinar import AttendeeProgressRequest
-from app.services.retention_service import _resolve_total_duration, calculate_webinar_retention_metrics
+from app.services.retention_service import (
+    _resolve_total_duration,
+    calculate_webinar_retention_metrics,
+    export_webinar_retention_leads,
+)
 from app.services.webhook_service import dispatch_webhook_event, send_test_webhook
 
 router = APIRouter()
@@ -132,4 +136,39 @@ def get_webinar_retention_metrics(
         duration_seconds=duration_seconds,
         page=page,
         limit=limit,
+    )
+
+
+@router.get("/{webinar_id}/retention-metrics/export")
+def export_webinar_retention_leads_endpoint(
+    webinar_id: int,
+    period: str = Query(default="all", pattern="^(today|7d|30d|all)$"),
+    pin_offset: Optional[int] = Query(default=None, ge=0),
+    offer_filter: str = Query(default="all", pattern="^(all|saw_offer|not_clicked|clicked|clicked_whatsapp)$"),
+    sort_order: str = Query(default="desc", pattern="^(desc|asc)$"),
+    format: str = Query(default="csv", pattern="^(csv|txt)$"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Exporta os leads filtrados da aba Retenção & Funil em .CSV ou .TXT."""
+    webinar = db.query(Webinar).filter(Webinar.id == webinar_id).first()
+    if not webinar:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Webinar não encontrado.")
+    if current_user.role != "superadmin" and webinar.user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Acesso não autorizado a este webinar.")
+
+    content, media_type = export_webinar_retention_leads(
+        db=db,
+        webinar=webinar,
+        period=period,
+        pin_offset=pin_offset,
+        offer_filter=offer_filter,
+        sort_order=sort_order,
+        fmt=format,
+    )
+    filename = f"leads-retencao-{webinar.slug or webinar.id}-{offer_filter}.{format}"
+    return Response(
+        content=content.encode("utf-8"),
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )

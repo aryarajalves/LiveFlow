@@ -164,25 +164,98 @@ export default function WebinarEngagementOverlay({
         </div>
       )}
 
-      {/* Barra de reações + Materiais */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '10px 14px', background: 'rgba(15, 23, 42, 0.92)', border: '1px solid rgba(148, 163, 184, 0.22)', borderRadius: '10px' }}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
-          {visibleHandouts.map((h) => (
-            <a
-              key={h.id}
-              href={h.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              download
-              data-testid={`handout-download-${h.id}`}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 11px', borderRadius: '8px', background: 'rgba(79, 70, 229, 0.22)', border: '1px solid rgba(129, 140, 248, 0.45)', color: '#e0e7ff', fontSize: '12px', fontWeight: 600, textDecoration: 'none' }}
+      {/* Bloco de Materiais Complementares (alta visibilidade) */}
+      {visibleHandouts.length > 0 && (
+        <div
+          data-testid="handouts-spotlight-card"
+          style={{
+            padding: '14px 16px',
+            background: 'linear-gradient(135deg, rgba(30, 41, 59, 0.96) 0%, rgba(49, 46, 129, 0.45) 100%)',
+            border: '1px solid rgba(129, 140, 248, 0.55)',
+            borderRadius: '12px',
+            boxShadow: '0 8px 24px rgba(15, 23, 42, 0.4)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '10px',
+            marginBottom: reactionsEnabled ? '10px' : 0,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', color: '#f8fafc', fontSize: '13.5px', fontWeight: 700 }}>
+              <FileDown size={17} style={{ color: '#818cf8' }} />
+              <span>Material Complementar da Aula</span>
+            </div>
+            <span
+              style={{
+                fontSize: '11px',
+                fontWeight: 700,
+                padding: '3px 9px',
+                borderRadius: '999px',
+                background: 'rgba(16, 185, 129, 0.18)',
+                border: '1px solid rgba(52, 211, 153, 0.45)',
+                color: '#6ee7b7',
+              }}
             >
-              <FileDown size={14} /> <span>{h.title}</span>
-            </a>
-          ))}
-        </div>
+              Disponível para download
+            </span>
+          </div>
 
-        {reactionsEnabled && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            {visibleHandouts.map((h) => (
+              <a
+                key={h.id}
+                href={h.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                download
+                data-testid={`handout-download-${h.id}`}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                  padding: '10px 14px',
+                  borderRadius: '10px',
+                  background: 'rgba(15, 23, 42, 0.85)',
+                  border: '1px solid rgba(129, 140, 248, 0.4)',
+                  color: '#ffffff',
+                  textDecoration: 'none',
+                }}
+              >
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                  <span style={{ width: '32px', height: '32px', borderRadius: '8px', background: 'rgba(79, 70, 229, 0.35)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: '#c7d2fe' }}>
+                    <FileDown size={16} />
+                  </span>
+                  <span style={{ fontSize: '13.5px', fontWeight: 700, color: '#f8fafc', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {h.title}
+                  </span>
+                </div>
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '6px 13px',
+                    borderRadius: '8px',
+                    background: '#4f46e5',
+                    color: '#ffffff',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    flexShrink: 0,
+                  }}
+                >
+                  <FileDown size={13} />
+                  <span>Baixar agora</span>
+                </span>
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Barra de reações */}
+      {reactionsEnabled && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: '10px', padding: '10px 14px', background: 'rgba(15, 23, 42, 0.92)', border: '1px solid rgba(148, 163, 184, 0.22)', borderRadius: '10px' }}>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', marginLeft: 'auto' }} data-testid="floating-reactions-bar">
             <span style={{ fontSize: '12px', color: '#94a3b8', fontWeight: 600 }}>Reagir:</span>
             {REACTION_EMOJIS.map((emoji) => (
@@ -197,8 +270,8 @@ export default function WebinarEngagementOverlay({
               </button>
             ))}
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {activePoll && (
         <div data-testid={`active-poll-${activePoll.id}`} style={{ margin: '10px 14px 12px', padding: '12px 14px', borderRadius: '10px', background: '#1e293b', border: '1px solid #4f46e5', color: '#f8fafc' }}>

@@ -90,7 +90,7 @@ export default function WebinarModalTabs({
             data-testid="btn-more-tabs"
             aria-expanded={moreOpen}
           >
-            <span>{activeExtraTab ? `Mais configurações · ${activeExtraTab.label}` : 'Mais configurações'}</span>
+            <span>{activeExtraTab ? `Mais · ${activeExtraTab.label}` : 'Mais configurações'}</span>
             <ChevronDown size={15} />
           </button>
 

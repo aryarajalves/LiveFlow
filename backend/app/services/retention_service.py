@@ -2,9 +2,12 @@
 Serviço de Retenção & Funil de Webinars Gravados.
 Calcula retenção por minutagem, pinos personalizados e lista paginada de leads (SQL real).
 """
+import csv
 from datetime import datetime, timedelta, timezone
+import io
 import math
-from typing import Any, Dict, List, Optional
+import re
+from typing import Any, Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import String, case, func
@@ -273,3 +276,122 @@ def calculate_webinar_retention_metrics(
             "total_pages": total_pages,
         },
     }
+
+
+def export_webinar_retention_leads(
+    db: Session,
+    webinar: Webinar,
+    period: str = "all",
+    pin_offset: Optional[int] = None,
+    offer_filter: str = "all",
+    sort_order: str = "desc",
+    fmt: str = "csv",
+    max_rows: int = 10000,
+) -> Tuple[str, str]:
+    """Exporta todos os leads filtrados da Retenção & Funil em CSV (UTF-8 BOM) ou TXT."""
+    cutoff_utc = _resolve_period_start_utc(period)
+    offer_trigger: Optional[int] = int(webinar.offers[0].trigger_seconds) if webinar.offers else None
+
+    base_q = db.query(WebinarAttendee).filter(WebinarAttendee.webinar_id == webinar.id)
+    if cutoff_utc is not None:
+        base_q = base_q.filter(WebinarAttendee.created_at >= cutoff_utc)
+
+    identity_expr = func.coalesce(
+        func.nullif(func.lower(func.trim(WebinarAttendee.email)), ""),
+        func.nullif(func.trim(WebinarAttendee.phone), ""),
+        func.cast(WebinarAttendee.id, String),
+    )
+
+    grouped_subq = (
+        base_q.with_entities(
+            identity_expr.label("person_key"),
+            func.max(WebinarAttendee.id).label("latest_id"),
+            func.max(func.coalesce(WebinarAttendee.watch_time_seconds, 0)).label("max_watch_time"),
+            func.max(case((WebinarAttendee.clicked_offer == True, 1), else_=0)).label("clicked_offer_flag"),  # noqa: E712
+            func.max(case((WebinarAttendee.clicked_support_whatsapp == True, 1), else_=0)).label("clicked_whatsapp_flag"),  # noqa: E712
+            func.count(WebinarAttendee.id).label("access_count"),
+            func.max(WebinarAttendee.created_at).label("last_access"),
+        )
+        .group_by(identity_expr)
+        .subquery()
+    )
+
+    leads_q = db.query(
+        WebinarAttendee,
+        grouped_subq.c.max_watch_time,
+        grouped_subq.c.clicked_offer_flag,
+        grouped_subq.c.clicked_whatsapp_flag,
+        grouped_subq.c.access_count,
+        grouped_subq.c.last_access,
+    ).join(grouped_subq, WebinarAttendee.id == grouped_subq.c.latest_id)
+
+    if pin_offset is not None:
+        leads_q = leads_q.filter(grouped_subq.c.max_watch_time >= max(0, int(pin_offset)))
+    if offer_filter == "saw_offer":
+        if offer_trigger is not None:
+            leads_q = leads_q.filter(grouped_subq.c.max_watch_time >= offer_trigger)
+        else:
+            leads_q = leads_q.filter(grouped_subq.c.latest_id == -1)
+    elif offer_filter == "not_clicked":
+        if pin_offset is None and offer_trigger is not None:
+            leads_q = leads_q.filter(grouped_subq.c.max_watch_time >= offer_trigger)
+        leads_q = leads_q.filter(grouped_subq.c.clicked_offer_flag == 0)
+    elif offer_filter == "clicked":
+        leads_q = leads_q.filter(grouped_subq.c.clicked_offer_flag == 1)
+    elif offer_filter == "clicked_whatsapp":
+        leads_q = leads_q.filter(grouped_subq.c.clicked_whatsapp_flag == 1)
+
+    order_cols = (
+        (grouped_subq.c.max_watch_time.asc(), grouped_subq.c.latest_id.asc())
+        if sort_order == "asc"
+        else (grouped_subq.c.max_watch_time.desc(), grouped_subq.c.latest_id.desc())
+    )
+    rows = leads_q.order_by(*order_cols).limit(max(1, min(max_rows, 10000))).all()
+
+    def fmt_brt(dt: Optional[datetime]) -> str:
+        if not dt:
+            return ""
+        aware = dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
+        return aware.astimezone(SAO_PAULO_TZ).strftime("%d/%m/%Y %H:%M")
+
+    if fmt == "txt":
+        lines = [f"Leads — {webinar.title} (Filtro: {offer_filter} | Período: {period})", "=" * 68]
+        for row, max_wt, c_offer, c_wpp, acc_cnt, last_acc in rows:
+            phone_clean = re.sub(r"\s+", "", str(row.phone or ""))
+            status_offer = "Clicou na oferta" if c_offer else "Não clicou no link"
+            wpp_txt = " | Clicou no WhatsApp" if c_wpp else ""
+            lines.append(
+                f"{row.name} | {phone_clean} | {row.email or '-'} | "
+                f"Assistiu {_format_mm_ss(max_wt)} | {int(acc_cnt or 1)} acesso(s) | "
+                f"{status_offer}{wpp_txt} | {fmt_brt(last_acc)}"
+            )
+        return "\n".join(lines) + "\n", "text/plain; charset=utf-8"
+
+    buf = io.StringIO()
+    buf.write("\ufeff")
+    writer = csv.writer(buf)
+    writer.writerow([
+        "Nome",
+        "Telefone",
+        "E-mail",
+        "Tempo Assistido",
+        "Segundos Assistidos",
+        "Acessos",
+        "Clicou na Oferta",
+        "Clicou no WhatsApp",
+        "Ultimo Acesso (BRT)",
+    ])
+    for row, max_wt, c_offer, c_wpp, acc_cnt, last_acc in rows:
+        phone_clean = re.sub(r"\s+", "", str(row.phone or ""))
+        writer.writerow([
+            row.name,
+            phone_clean,
+            row.email or "",
+            _format_mm_ss(max_wt),
+            int(max_wt or 0),
+            int(acc_cnt or 1),
+            "Sim" if c_offer else "Não",
+            "Sim" if c_wpp else "Não",
+            fmt_brt(last_acc),
+        ])
+    return buf.getvalue(), "text/csv; charset=utf-8"

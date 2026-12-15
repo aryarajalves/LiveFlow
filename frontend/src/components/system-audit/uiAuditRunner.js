@@ -202,6 +202,101 @@ export async function runBackgroundUiAudit({ onProgress } = {}) {
       totalButtonsTested += testedCount;
       if (onProgress) onProgress([...screens]);
 
+      // Varredura das abas internas do modal "Editar Webinar" (somente leitura, sem salvar)
+      const firstEditBtn = doc.querySelector('[data-testid^="btn-edit-webinar-"]');
+      if (firstEditBtn && nav.label.toLowerCase().includes('webinar')) {
+        currentErrors = [];
+        const tModal = performance.now();
+        let modalTabsTested = 0;
+        try {
+          firstEditBtn.click();
+          await sleep(260);
+          const primaryTabBtns = Array.from(doc.querySelectorAll('[data-testid^="tab-"][data-testid$="-settings"]'));
+          for (const tBtn of primaryTabBtns) {
+            if (!doc.body.contains(tBtn)) continue;
+            tBtn.click();
+            modalTabsTested += 1;
+            await sleep(120);
+          }
+
+          // Abre o menu "Mais configurações" e percorre cada aba interna (Oferta, Leads, Engajamento, Webhooks, Pixels, Mensagens Reais, Retenção)
+          const moreBtn = doc.querySelector('[data-testid="btn-more-tabs"]');
+          if (moreBtn) {
+            moreBtn.click();
+            await sleep(120);
+            const extraIds = Array.from(doc.querySelectorAll('[data-testid="more-tabs-dropdown"] [data-testid^="tab-"]'))
+              .map((el) => el.getAttribute('data-testid'))
+              .filter(Boolean);
+            for (const extraId of extraIds) {
+              const reopenBtn = doc.querySelector('[data-testid="btn-more-tabs"]');
+              if (!doc.querySelector('[data-testid="more-tabs-dropdown"]') && reopenBtn) {
+                reopenBtn.click();
+                await sleep(80);
+              }
+              const targetTab = doc.querySelector(`[data-testid="${extraId}"]`);
+              if (targetTab) {
+                targetTab.click();
+                modalTabsTested += 1;
+                await sleep(160);
+              }
+            }
+          }
+
+          const closeModalBtn = doc.querySelector('[data-testid="btn-close-webinar-modal"]');
+          if (closeModalBtn) closeModalBtn.click();
+          else pressEscape(win, doc);
+          await sleep(120);
+        } catch (err) {
+          currentErrors.push(`Erro ao auditar abas do modal de Webinar: ${err?.message || String(err)}`);
+        }
+
+        screens.push({
+          section: 'Modal Editar Webinar (Todas as Abas)',
+          status: currentErrors.length > 0 ? 'error' : 'ok',
+          buttons_tested: modalTabsTested,
+          duration_ms: Math.round(performance.now() - tModal),
+          errors: [...new Set(currentErrors)],
+        });
+        totalButtonsTested += modalTabsTested;
+        if (onProgress) onProgress([...screens]);
+
+        // Validação dos endpoints públicos da Landing Page e Sala de Live do primeiro webinar ativo
+        currentErrors = [];
+        const tPub = performance.now();
+        let pubChecks = 0;
+        try {
+          const authToken = win.localStorage.getItem('auth_token') || win.localStorage.getItem('token');
+          const listRes = await origFetch('/api/v1/webinars/?page=1&limit=5', {
+            headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+          });
+          if (listRes.ok) {
+            const listJson = await listRes.json();
+            const items = Array.isArray(listJson) ? listJson : (listJson?.items || []);
+            const activeWebinar = items.find((w) => w.status === 'active' && w.slug);
+            if (activeWebinar?.slug) {
+              const slugEnc = encodeURIComponent(activeWebinar.slug);
+              const rLanding = await win.fetch(`/api/v1/webinars/public/${slugEnc}/landing`);
+              pubChecks += 1;
+              if (!rLanding.ok) currentErrors.push(`Landing /public/${activeWebinar.slug}/landing retornou HTTP ${rLanding.status}`);
+              const rSync = await win.fetch(`/api/v1/webinars/public/${slugEnc}/sync`);
+              pubChecks += 1;
+              if (!rSync.ok) currentErrors.push(`Sala /public/${activeWebinar.slug}/sync retornou HTTP ${rSync.status}`);
+            }
+          }
+        } catch (err) {
+          currentErrors.push(`Erro ao auditar rotas públicas: ${err?.message || String(err)}`);
+        }
+        screens.push({
+          section: 'Páginas Públicas (Inscrição & Sala)',
+          status: currentErrors.length > 0 ? 'error' : 'ok',
+          buttons_tested: pubChecks,
+          duration_ms: Math.round(performance.now() - tPub),
+          errors: [...new Set(currentErrors)],
+        });
+        totalButtonsTested += pubChecks;
+        if (onProgress) onProgress([...screens]);
+      }
+
       // Varredura profunda de itens (ex.: Webinars) se existirem na tela
       const itemOpeners = Array.from(doc.querySelectorAll('[data-audit-item-open]')).slice(0, 10);
       for (const opener of itemOpeners) {

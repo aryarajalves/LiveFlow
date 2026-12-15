@@ -1,9 +1,10 @@
 import React, { useState, useContext } from 'react';
-import { Clock, Copy, Plus, Trash2, BarChart2, FileDown, Sparkles, UploadCloud, ExternalLink } from 'lucide-react';
+import { Clock, Copy, Plus, Trash2, BarChart2, ExternalLink } from 'lucide-react';
 import { ToastContext } from '../../context/ToastContext';
 import ReactionBurstsSection from './ReactionBurstsSection';
 import StickyAnnouncementSection from './StickyAnnouncementSection';
 import SessionAccessRulesSection from './SessionAccessRulesSection';
+import HandoutsSection from './HandoutsSection';
 
 function formatMmSs(seconds) {
   const s = Math.max(0, Math.floor(Number(seconds || 0)));
@@ -34,12 +35,6 @@ export default function WebinarEngagementReplayTab({
   const [pollOptionsText, setPollOptionsText] = useState('');
   const [pollMin, setPollMin] = useState('5');
   const [pollSec, setPollSec] = useState('0');
-
-  const [handoutTitle, setHandoutTitle] = useState('');
-  const [handoutUrl, setHandoutUrl] = useState('');
-  const [handoutMin, setHandoutMin] = useState('10');
-  const [handoutSec, setHandoutSec] = useState('0');
-  const [uploadingHandout, setUploadingHandout] = useState(false);
 
   const updateConfig = (patch) => {
     if (onChangeEngagementConfig) {
@@ -84,58 +79,6 @@ export default function WebinarEngagementReplayTab({
 
   const handleRemovePoll = (pollId) => {
     updateConfig({ polls: polls.filter((p) => p.id !== pollId) });
-  };
-
-  const handleHandoutFileUpload = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    e.target.value = '';
-    setUploadingHandout(true);
-    try {
-      const token = localStorage.getItem('auth_token') || localStorage.getItem('token');
-      const form = new FormData();
-      form.append('file', file);
-      const res = await fetch('/api/v1/webinars/handouts/upload', {
-        method: 'POST',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        body: form,
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        const fallbackMsg = res.status === 413 ? 'Arquivo muito grande. O limite máximo é 25 MB.' : 'Falha ao enviar arquivo.';
-        throw new Error(data.detail || fallbackMsg);
-      }
-      setHandoutUrl(data.public_url || '');
-      if (!handoutTitle.trim()) {
-        const cleanTitle = file.name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ').trim();
-        setHandoutTitle(cleanTitle || file.name);
-      }
-      addToast('Arquivo carregado! Clique em + Adicionar para incluir na live.', 'success');
-    } catch (err) {
-      addToast(err.message || 'Erro ao fazer upload do material.', 'error');
-    } finally {
-      setUploadingHandout(false);
-    }
-  };
-
-  const handleAddHandout = () => {
-    const title = handoutTitle.trim();
-    const url = handoutUrl.trim();
-    const isValidUrl = /^https?:\/\//i.test(url) || url.startsWith('/api/v1/webinars/public/handouts/');
-    if (!title || !isValidUrl) {
-      addToast('Informe um título e envie um arquivo ou cole uma URL válida (http:// ou https://).', 'error');
-      return;
-    }
-    const offsetSeconds = Math.max(0, (parseInt(handoutMin, 10) || 0) * 60 + Math.min(59, parseInt(handoutSec, 10) || 0));
-    const newHandout = { id: `handout-${Date.now()}`, title, url, offset_seconds: offsetSeconds };
-    updateConfig({ handouts: [...handouts, newHandout].sort((a, b) => a.offset_seconds - b.offset_seconds) });
-    setHandoutTitle('');
-    setHandoutUrl('');
-    addToast('Material para download adicionado!', 'success');
-  };
-
-  const handleRemoveHandout = (handoutId) => {
-    updateConfig({ handouts: handouts.filter((h) => h.id !== handoutId) });
   };
 
   return (
@@ -316,95 +259,14 @@ export default function WebinarEngagementReplayTab({
       </div>
 
       {/* Seção 3: Materiais para Download (Handouts) & Reações */}
-      <div style={{ padding: '16px', borderRadius: '12px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <FileDown size={17} style={{ color: '#4f46e5' }} />
-          <strong style={{ fontSize: '14px', color: '#0f172a' }}>Materiais para Download (Handouts) & Reações</strong>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr) auto 120px auto', gap: '8px', alignItems: 'center' }}>
-          <input
-            type="text"
-            className="text-input"
-            placeholder="Título do material (ex: PDF da Aula)"
-            value={handoutTitle}
-            onChange={(e) => setHandoutTitle(e.target.value)}
-            autoComplete="off"
-            data-testid="input-handout-title"
-          />
-          <input
-            type="url"
-            className="text-input"
-            placeholder="https://... ou suba um arquivo"
-            value={handoutUrl}
-            onChange={(e) => setHandoutUrl(e.target.value)}
-            autoComplete="off"
-            data-testid="input-handout-url"
-          />
-          <label
-            data-testid="btn-upload-handout"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '9px 11px', borderRadius: '8px', border: '1px solid #c7d2fe', background: '#eef2ff', color: '#4338ca', fontSize: '12px', fontWeight: 600, cursor: uploadingHandout ? 'wait' : 'pointer', whiteSpace: 'nowrap' }}
-          >
-            <UploadCloud size={14} />
-            <span>{uploadingHandout ? 'Enviando...' : 'Subir Arquivo'}</span>
-            <input
-              type="file"
-              accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,.png,.jpg,.jpeg,.webp"
-              disabled={uploadingHandout}
-              onChange={handleHandoutFileUpload}
-              style={{ display: 'none' }}
-              data-testid="file-input-handout"
-            />
-          </label>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-            <input type="number" min="0" max="360" className="time-input" value={handoutMin} onChange={(e) => setHandoutMin(e.target.value)} data-testid="input-handout-min" />
-            <span>:</span>
-            <input type="number" min="0" max="59" className="time-input" value={handoutSec} onChange={(e) => setHandoutSec(e.target.value)} data-testid="input-handout-sec" />
-          </div>
-          <button
-            type="button"
-            onClick={handleAddHandout}
-            data-testid="btn-add-handout"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '9px 13px', borderRadius: '8px', border: 'none', background: '#4f46e5', color: '#ffffff', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}
-          >
-            <Plus size={14} /> Adicionar
-          </button>
-        </div>
-        {handouts.length > 0 && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            {handouts.map((h) => (
-              <div key={h.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', borderRadius: '8px', background: '#ffffff', border: '1px solid #e2e8f0' }}>
-                <div style={{ fontSize: '12.5px', color: '#0f172a' }}>
-                  <strong>{formatMmSs(h.offset_seconds)}</strong> · {h.title}
-                </div>
-                <button type="button" onClick={() => handleRemoveHandout(h.id)} aria-label="Remover material" style={{ border: 'none', background: 'transparent', color: '#dc2626', cursor: 'pointer' }}>
-                  <Trash2 size={14} />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-
-        <label className="checkbox-label" style={{ marginTop: '4px' }}>
-          <input
-            type="checkbox"
-            checked={reactionsEnabled}
-            onChange={(e) => updateConfig({ floating_reactions_enabled: e.target.checked })}
-            data-testid="checkbox-floating-reactions"
-          />
-          <Sparkles size={14} style={{ color: '#4f46e5' }} />
-          <span>Exibir barra de reações flutuantes (❤️ 👏 🔥 🎉) na sala</span>
-        </label>
-
-        <label className="checkbox-label">
-          <input
-            type="checkbox"
-            checked={showReactionNames}
-            onChange={(e) => updateConfig({ show_reaction_names: e.target.checked })}
-            data-testid="checkbox-show-reaction-names"
-          />
-          <span>Mostrar o nome da pessoa ao lado da reação/palmas na tela</span>
-        </label>
-      </div>
+      <HandoutsSection
+        handouts={handouts}
+        reactionsEnabled={reactionsEnabled}
+        showReactionNames={showReactionNames}
+        onChangeHandouts={(nextHandouts) => updateConfig({ handouts: nextHandouts })}
+        onChangeReactionsEnabled={(val) => updateConfig({ floating_reactions_enabled: val })}
+        onChangeShowReactionNames={(val) => updateConfig({ show_reaction_names: val })}
+      />
 
       <ReactionBurstsSection
         webinarId={webinarId}

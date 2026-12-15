@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useContext } from 'react';
-import { BarChart3, Plus, Trash2, Users, MousePointerClick, AlertCircle, MessageCircle, Clock, Sparkles } from 'lucide-react';
+import { BarChart3, Plus, Trash2, Users, MousePointerClick, AlertCircle, MessageCircle, Clock, Sparkles, Download } from 'lucide-react';
 import PaginationBar from './PaginationBar';
 import RetentionChartSvg from './RetentionChartSvg';
 import VideoTranscribingModal from './VideoTranscribingModal';
@@ -27,6 +27,7 @@ export default function WebinarRetentionTab({ webinarId, pins = [], videoTranscr
   const [metrics, setMetrics] = useState(null);
   const [generatingPins, setGeneratingPins] = useState(false);
   const [generatingModalOpen, setGeneratingModalOpen] = useState(false);
+  const [exportingFmt, setExportingFmt] = useState(null);
 
   const [pinLabel, setPinLabel] = useState('');
   const [pinMin, setPinMin] = useState('');
@@ -106,6 +107,34 @@ export default function WebinarRetentionTab({ webinarId, pins = [], videoTranscr
     } finally {
       setGeneratingPins(false);
       setGeneratingModalOpen(false);
+    }
+  };
+
+  const handleExportLeads = async (fmt) => {
+    if (!webinarId || exportingFmt) return;
+    setExportingFmt(fmt);
+    try {
+      const token = localStorage.getItem('auth_token') || localStorage.getItem('token');
+      const params = new URLSearchParams({ period, offer_filter: offerFilter, sort_order: sortOrder, format: fmt });
+      if (selectedPinOffset !== null) params.set('pin_offset', String(selectedPinOffset));
+      const res = await fetch(`/api/v1/webinars/${webinarId}/retention-metrics/export?${params.toString()}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error('Falha ao exportar lista de leads.');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `leads-retencao-${webinarId}-${offerFilter}.${fmt}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      addToast(`Lista exportada em .${fmt.toUpperCase()} com sucesso!`, 'success');
+    } catch (err) {
+      addToast(err.message || 'Erro ao exportar leads.', 'error');
+    } finally {
+      setExportingFmt(null);
     }
   };
 
@@ -357,6 +386,26 @@ export default function WebinarRetentionTab({ webinarId, pins = [], videoTranscr
               <option value="not_clicked">Não clicaram no link</option>
               <option value="clicked_whatsapp">Clicaram no WhatsApp</option>
             </select>
+            <button
+              type="button"
+              onClick={() => handleExportLeads('txt')}
+              disabled={Boolean(exportingFmt)}
+              data-testid="btn-export-retention-txt"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '6px 11px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#334155', fontSize: '12px', fontWeight: 700, cursor: exportingFmt ? 'wait' : 'pointer' }}
+            >
+              <Download size={13} />
+              <span>{exportingFmt === 'txt' ? '...' : '.TXT'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleExportLeads('csv')}
+              disabled={Boolean(exportingFmt)}
+              data-testid="btn-export-retention-csv"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '6px 11px', borderRadius: '8px', border: 'none', background: '#2563eb', color: '#ffffff', fontSize: '12px', fontWeight: 700, cursor: exportingFmt ? 'wait' : 'pointer' }}
+            >
+              <Download size={13} />
+              <span>{exportingFmt === 'csv' ? '...' : '.CSV'}</span>
+            </button>
           </div>
         </div>
 

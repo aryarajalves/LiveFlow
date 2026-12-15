@@ -83,6 +83,28 @@ describe('WebinarRetentionTab (Retenção, Pinos e Leads sem Clique)', () => {
       );
     });
 
+    // Exportar CSV respeitando os filtros ativos
+    const origCreateObjectURL = URL.createObjectURL;
+    const origRevokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => 'blob:mock-csv');
+    URL.revokeObjectURL = vi.fn();
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      blob: async () => new Blob(['Nome,Telefone\nMaria Clara,+5511999990000'], { type: 'text/csv' }),
+    });
+    try {
+      fireEvent.click(screen.getByTestId('btn-export-retention-csv'));
+      await waitFor(() => {
+        expect(fetchMock).toHaveBeenCalledWith(
+          expect.stringContaining('/retention-metrics/export?period=today&offer_filter=clicked_whatsapp&sort_order=asc&format=csv'),
+          expect.any(Object)
+        );
+      });
+    } finally {
+      URL.createObjectURL = origCreateObjectURL;
+      URL.revokeObjectURL = origRevokeObjectURL;
+    }
+
     // Adicionar novo pino
     fireEvent.change(screen.getByTestId('input-retention-pin-label'), { target: { value: 'Oferta Final' } });
     fireEvent.change(screen.getByTestId('input-retention-pin-min'), { target: { value: '15' } });

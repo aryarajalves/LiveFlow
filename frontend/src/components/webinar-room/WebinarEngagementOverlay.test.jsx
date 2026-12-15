@@ -47,6 +47,10 @@ describe('WebinarEngagementOverlay (Enquetes, Handouts e Reações)', () => {
     render(<WebinarEngagementOverlay slug="live-demo" engagementConfig={config} currentTime={45} />);
 
     expect(screen.getByTestId('active-poll-poll-1')).toBeInTheDocument();
+    expect(screen.getByTestId('handouts-spotlight-card')).toBeInTheDocument();
+    expect(screen.getByText('Material Complementar da Aula')).toBeInTheDocument();
+    expect(screen.getByText('Disponível para download')).toBeInTheDocument();
+    expect(screen.getByText('Baixar agora')).toBeInTheDocument();
     expect(screen.getByTestId('handout-download-h-1')).toHaveAttribute('href', 'https://exemplo.com/checklist.pdf');
 
     fireEvent.click(screen.getByTestId('poll-option-opt-1'));

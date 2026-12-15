@@ -5,6 +5,7 @@ e consolidação do relatório de varredura de interface (UI Audit).
 """
 from contextlib import contextmanager
 import os
+import re
 import time
 from typing import Any, Optional
 
@@ -20,6 +21,13 @@ from app.models.system_audit import SystemHealthAudit
 from app.models.user import Invite, User
 from app.models.webinar import MeetChatMessage, Webinar, WebinarAttendee, WebinarChatMessage, WebinarOffer
 from app.schemas.system_audit import UiAuditReportPayload
+from app.services.retention_service import calculate_webinar_retention_metrics
+from app.services.webinar_service import get_grouped_attendees_paginated
+from app.services.webhook_service import normalize_webhook_config, validate_webhook_url
+
+META_PIXEL_RE = re.compile(r"^\d{5,25}$")
+GTM_ID_RE = re.compile(r"^GTM-[A-Z0-9]{4,20}$", re.IGNORECASE)
+TIKTOK_PIXEL_RE = re.compile(r"^[A-Z0-9]{6,32}$", re.IGNORECASE)
 
 
 @contextmanager
@@ -103,23 +111,107 @@ def _profile_modules(db: Session) -> tuple[list[dict[str, Any]], list[float], li
         f"{db.query(func.count(SystemPeakMetric.id)).scalar() or 0} picos"
     ))
 
-    # Verifica integridade básica de webinars cadastrados
-    broken_webinars = (
-        db.query(Webinar.id, Webinar.title, Webinar.transmission_type, Webinar.video_url, Webinar.video_s3_key)
-        .filter(Webinar.transmission_type != "meet")
-        .limit(50)
-        .all()
+    # Profiling real das queries agrupadas de Retenção & Leads no webinar gravado mais recente
+    sample_recorded = (
+        db.query(Webinar)
+        .filter(Webinar.transmission_type == "recorded")
+        .order_by(Webinar.id.desc())
+        .first()
     )
-    for w_id, w_title, _, v_url, v_key in broken_webinars:
-        if not (v_url or "").strip() and not (v_key or "").strip():
+    if sample_recorded:
+        measure("Retenção & Funil (SQL Agrupado)", lambda: (
+            f"{calculate_webinar_retention_metrics(db, sample_recorded, page=1, limit=10)['summary']['total_leads']} pessoas únicas"
+        ))
+        measure("Inscritos Agrupados (Paginação)", lambda: (
+            f"{get_grouped_attendees_paginated(db, sample_recorded.id, page=1, limit=10)['total']} contatos únicos"
+        ))
+
+    # Verifica integridade de webinars gravados e configurações avançadas (webhooks, pixels, redirect, horários)
+    webinars_to_audit = db.query(Webinar).order_by(Webinar.id.desc()).limit(50).all()
+    for w in webinars_to_audit:
+        if (w.transmission_type or "recorded") == "recorded":
+            if not (w.video_url or "").strip() and not (w.video_s3_key or "").strip():
+                issues.append({
+                    "severity": "warning",
+                    "category": "Integridade de Conteúdo",
+                    "section": "Webinars & Transmissões",
+                    "entity_id": str(w.id),
+                    "entity_title": w.title,
+                    "message": f"Webinar '{w.title}' (gravado) está sem vídeo configurado (URL ou S3).",
+                    "recommendation": "Abra o webinar e informe uma URL de vídeo ou envie um arquivo para o Backblaze B2.",
+                })
+
+        # Webhooks de saída comportamentais
+        wh_cfg = normalize_webhook_config(getattr(w, "webhook_config", None))
+        if wh_cfg["enabled"]:
+            ok_url, url_err = validate_webhook_url(wh_cfg["url"])
+            if not ok_url:
+                issues.append({
+                    "severity": "warning",
+                    "category": "Webhooks",
+                    "section": "Webhooks de Saída",
+                    "entity_id": str(w.id),
+                    "entity_title": w.title,
+                    "message": f"Webinar '{w.title}' está com Webhook ativado, mas a URL é inválida: {url_err}",
+                    "recommendation": "Corrija a URL na aba Mais configurações → Webhooks ou desative o envio.",
+                })
+            elif not wh_cfg["events"]:
+                issues.append({
+                    "severity": "warning",
+                    "category": "Webhooks",
+                    "section": "Webhooks de Saída",
+                    "entity_id": str(w.id),
+                    "entity_title": w.title,
+                    "message": f"Webinar '{w.title}' está com Webhook ativado sem nenhum evento marcado.",
+                    "recommendation": "Marque pelo menos 1 evento na aba Webhooks para disparar o JSON.",
+                })
+
+        eng = w.engagement_config if isinstance(w.engagement_config, dict) else {}
+
+        # Pixels de rastreamento (Meta, GTM, TikTok)
+        pixels = eng.get("tracking_pixels") if isinstance(eng.get("tracking_pixels"), dict) else {}
+        meta_id = str(pixels.get("meta_pixel_id") or "").strip()
+        gtm_id = str(pixels.get("gtm_id") or "").strip()
+        tiktok_id = str(pixels.get("tiktok_pixel_id") or "").strip()
+        if (meta_id and not META_PIXEL_RE.match(meta_id)) or (gtm_id and not GTM_ID_RE.match(gtm_id)) or (tiktok_id and not TIKTOK_PIXEL_RE.match(tiktok_id)):
             issues.append({
                 "severity": "warning",
-                "category": "Integridade de Conteúdo",
-                "section": "Webinars & Transmissões",
-                "entity_id": str(w_id),
-                "entity_title": w_title,
-                "message": f"Webinar '{w_title}' (gravado) está sem vídeo configurado (URL ou S3).",
-                "recommendation": "Abra o webinar e informe uma URL de vídeo ou envie um arquivo para o Backblaze B2.",
+                "category": "Pixels & Rastreamento",
+                "section": "Rastreamento",
+                "entity_id": str(w.id),
+                "entity_title": w.title,
+                "message": f"Webinar '{w.title}' possui ID de Pixel (Meta/GTM/TikTok) em formato inválido.",
+                "recommendation": "Revise os IDs na aba Mais configurações → Pixels & Rastreamento.",
+            })
+
+        # Redirecionamento automático pós-live
+        redir = eng.get("post_webinar_redirect") if isinstance(eng.get("post_webinar_redirect"), dict) else {}
+        if redir.get("enabled"):
+            redir_url = str(redir.get("url") or "").strip()
+            if not (redir_url.startswith("http://") or redir_url.startswith("https://")):
+                issues.append({
+                    "severity": "warning",
+                    "category": "Conversão",
+                    "section": "Redirecionamento Pós-Live",
+                    "entity_id": str(w.id),
+                    "entity_title": w.title,
+                    "message": f"Webinar '{w.title}' tem redirecionamento pós-live ativo sem URL http(s) válida.",
+                    "recommendation": "Informe a URL de destino em Engajamento & Replay ou desative o redirecionamento.",
+                })
+
+        # Controle de horários por sessão
+        rules = eng.get("session_access_rules") if isinstance(eng.get("session_access_rules"), dict) else {}
+        start_h = str(rules.get("start_hour") or "").strip()
+        end_h = str(rules.get("end_hour") or "").strip()
+        if bool(start_h) != bool(end_h):
+            issues.append({
+                "severity": "warning",
+                "category": "Controle de Sessão",
+                "section": "Horários Permitidos",
+                "entity_id": str(w.id),
+                "entity_title": w.title,
+                "message": f"Webinar '{w.title}' tem janela de horário incompleta (preencha horário inicial e final).",
+                "recommendation": "Configure tanto o horário inicial quanto o final em Engajamento & Replay.",
             })
 
     return modules, all_timings, issues
@@ -230,6 +322,14 @@ def _check_integrations(db: Session) -> tuple[list[dict[str, Any]], list[dict[st
         "name": "Webhook de Alertas",
         "status": "ok" if has_webhook else "warning",
         "detail": "Webhook de alertas ativo" if has_webhook else "Nenhum webhook configurado em Alertas",
+    })
+
+    # 7. OpenAI API (Transcrição Whisper + Roteiro/Etapas/Palmas com IA)
+    has_openai = bool((os.getenv("OPENAI_API_KEY") or "").strip())
+    integrations.append({
+        "name": "OpenAI API (Transcrição & IA)",
+        "status": "ok" if has_openai else "warning",
+        "detail": "Chave OPENAI_API_KEY configurada" if has_openai else "OPENAI_API_KEY não configurada no .env",
     })
 
     return integrations, issues

@@ -23,6 +23,12 @@ Lista de funcionalidades planejadas para futuras evoluções do **HotWebinar / L
 
 ## 3. Realismo & Controle de Sala
 - [x] **Bloqueio de reentrada e controle por sessão:** impede que o mesmo participante assista em horários irreais ou burle sessões encerradas, permitindo configurar regras inteligentes de horários, bloqueio de dias específicos e controle de acesso por sessão.
+- [ ] **Chat Interativo com IA via AgentFlow (Moderador/Suporte IA + Espectadores IA):** respostas automáticas e naturais no chat da live gravada quando um lead real interage ou faz perguntas (incluindo dúvidas de oferta/produto, comentários gerais ou perguntas como *"é ao vivo?"*), integrado ao **AgentFlow** (nossa plataforma própria de agentes). Inclui:
+  - **Integração nativa com o AgentFlow:** o prompt, as bases de conhecimento (FAQ do produto, regras comerciais, materiais) e demais recursos do agente ficam configurados e gerenciados dentro do **AgentFlow**, recebendo do LiveFlow o contexto da live (transcrição/minuto atual do vídeo, histórico recente do chat e mensagem do lead);
+  - Modos configuráveis por webinar (somente Moderador IA, somente Espectadores IA ou Híbrido), permitindo vincular o(s) agente(s) do AgentFlow ao webinar;
+  - Delay humano aleatório (5s a 18s), respostas curtas/informais e filtro para ignorar mensagens triviais (*"top"*, *"👏"*);
+  - Travas de segurança contra *Prompt Injection*, rate limit e cooldown por lead para proteção de custos e estabilidade;
+  - Registro das respostas na aba **Mensagens Reais** com marcação discreta `[IA]` apenas para auditoria do admin.
 
 ---
 

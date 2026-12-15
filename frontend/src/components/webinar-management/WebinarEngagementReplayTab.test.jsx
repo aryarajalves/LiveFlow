@@ -200,4 +200,58 @@ describe('WebinarEngagementReplayTab (Upload de Handout)', () => {
       })
     );
   });
+
+  it('exibe popup durante upload, botão Abrir PDF e permite editar um material existente', async () => {
+    let resolveUpload;
+    global.fetch = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          resolveUpload = resolve;
+        })
+    );
+
+    const onChangeConfig = vi.fn();
+    render(
+      <ToastProvider>
+        <WebinarEngagementReplayTab
+          webinarId={1}
+          slug="live-pdf"
+          engagementConfig={{
+            polls: [],
+            reaction_bursts: [],
+            handouts: [
+              { id: 'h-1', title: 'Slides Aula', url: '/api/v1/webinars/public/handouts/1234567890abcdef1234567890abcdef.pdf', offset_seconds: 60 },
+            ],
+          }}
+          onChangeEngagementConfig={onChangeConfig}
+        />
+      </ToastProvider>
+    );
+
+    // Botão Abrir PDF presente com link correto
+    const openLink = screen.getByTestId('btn-open-handout-h-1');
+    expect(openLink).toHaveAttribute('href', '/api/v1/webinars/public/handouts/1234567890abcdef1234567890abcdef.pdf');
+
+    // Abre edição inline e atualiza título e minutagem
+    fireEvent.click(screen.getByTestId('btn-edit-handout-h-1'));
+    fireEvent.change(screen.getByTestId('input-edit-handout-title-h-1'), { target: { value: 'Slides Atualizados' } });
+    fireEvent.change(screen.getByTestId('input-edit-handout-min-h-1'), { target: { value: '3' } });
+    fireEvent.click(screen.getByTestId('btn-save-handout-h-1'));
+
+    expect(onChangeConfig).toHaveBeenCalledWith(
+      expect.objectContaining({
+        handouts: [expect.objectContaining({ id: 'h-1', title: 'Slides Atualizados', offset_seconds: 180 })],
+      })
+    );
+
+    // Durante upload, exibe popup centralizado
+    const file = new File(['%PDF-1.4'], 'Novo.pdf', { type: 'application/pdf' });
+    fireEvent.change(screen.getByTestId('file-input-handout'), { target: { files: [file] } });
+    expect(screen.getByTestId('handout-uploading-modal')).toBeInTheDocument();
+
+    resolveUpload({ ok: true, json: async () => ({ public_url: '/api/v1/webinars/public/handouts/aaaabbbbccccddddeeeeffff11112222.pdf' }) });
+    await waitFor(() => {
+      expect(screen.queryByTestId('handout-uploading-modal')).not.toBeInTheDocument();
+    });
+  });
 });

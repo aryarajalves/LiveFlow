@@ -256,3 +256,23 @@ def test_retention_metrics_supports_saw_offer_whatsapp_filters_and_real_video_du
     desc_items = res_desc.json()["leads"]["items"]
     assert desc_items[0]["name"] == "Bia"
     assert desc_items[-1]["name"] == "Caio"
+
+    # Exportação CSV e TXT exige autenticação e respeita filtros ativos
+    assert client.get(f"/api/v1/webinars/{wid}/retention-metrics/export?format=csv").status_code == 401
+
+    res_csv = client.get(
+        f"/api/v1/webinars/{wid}/retention-metrics/export?offer_filter=clicked_whatsapp&format=csv",
+        headers=headers,
+    )
+    assert res_csv.status_code == 200
+    assert "text/csv" in res_csv.headers["content-type"]
+    assert "Ana" in res_csv.text
+    assert "Caio" not in res_csv.text
+
+    res_txt = client.get(
+        f"/api/v1/webinars/{wid}/retention-metrics/export?offer_filter=all&sort_order=asc&format=txt",
+        headers=headers,
+    )
+    assert res_txt.status_code == 200
+    assert "text/plain" in res_txt.headers["content-type"]
+    assert res_txt.text.index("Caio") < res_txt.text.index("Bia")
