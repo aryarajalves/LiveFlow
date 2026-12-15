@@ -7,7 +7,7 @@ services:
   # =========================================================================
   backend:
     # Imagem Docker publicada do backend (ajuste para o seu registry/tag)
-    image: aryalvesfernandes/hotwebinar:backend-1.0.2
+    image: aryalvesfernandes/hotwebinar:backend-1.0.3
     # Configura o Hostname para persistência e identificação no Swarm
     hostname: "{{.Service.Name}}.{{.Task.Slot}}"
     # Comando de produção (sem --reload)
@@ -29,15 +29,15 @@ services:
       # [OBRIGATÓRIO] Conexão com o PostgreSQL já existente no servidor
       - DATABASE_URL=
       # [OPCIONAL] Tamanho do pool base e overflow do SQLAlchemy
-      - DB_POOL_SIZE=
-      - DB_MAX_OVERFLOW=
+      - DB_POOL_SIZE=20
+      - DB_MAX_OVERFLOW=30
       # [OPCIONAL] PgBouncer como pooler na frente do PostgreSQL (USE_PGBOUNCER=true para ativar)
       - USE_PGBOUNCER=false
       - PGBOUNCER_DATABASE_URL=
 
       # [OBRIGATÓRIO] Segurança JWT (gere chaves aleatórias fortes em produção)
       - SECRET_KEY=
-      - ACCESS_TOKEN_EXPIRE_MINUTES=
+      - ACCESS_TOKEN_EXPIRE_MINUTES=0
       # [OBRIGATÓRIO] Pepper secreto do servidor para Argon2id + HMAC-SHA256
       - SECURITY_PASSWORD_PEPPER=
 
@@ -58,14 +58,10 @@ services:
       - BACKBLAZE_BUCKET_NAME=
       - BACKBLAZE_CDN_URL=
 
-      # Aliases compatíveis do Backblaze B2 e pastas de destino
-      - B2_ENDPOINT_URL=
-      - B2_KEY_ID=
-      - B2_APPLICATION_KEY=
-      - B2_BUCKET_NAME=
-      - B2_FOLDER=
-      - B2_VIDEOS_FOLDER=
-      - B2_RETENTION_MAX=
+      # Pastas de destino e retenção no Backblaze B2
+      - B2_FOLDER=liveflow/backups/
+      - B2_VIDEOS_FOLDER=hotwebinar/videos/
+      - B2_RETENTION_MAX=30
 
       # [OPCIONAL] LiveKit SFU (para reuniões com 100+ participantes no LiveFlow Meet)
       # Se ficar vazio, utiliza automaticamente o fallback WebRTC P2P
@@ -114,7 +110,7 @@ services:
   # =========================================================================
   worker:
     # Imagem Docker publicada do backend reutilizada pelo worker com comando dedicado
-    image: aryalvesfernandes/hotwebinar:backend-1.0.2
+    image: aryalvesfernandes/hotwebinar:backend-1.0.3
     # Configura o Hostname para persistência e identificação no Swarm
     hostname: "{{.Service.Name}}.{{.Task.Slot}}"
     # Comando dedicado do worker em segundo plano
@@ -135,15 +131,15 @@ services:
       # [OBRIGATÓRIO] Conexão com o PostgreSQL já existente no servidor
       - DATABASE_URL=
       # [OPCIONAL] Tamanho do pool base e overflow do SQLAlchemy
-      - DB_POOL_SIZE=
-      - DB_MAX_OVERFLOW=
+      - DB_POOL_SIZE=20
+      - DB_MAX_OVERFLOW=30
       # [OPCIONAL] PgBouncer como pooler na frente do PostgreSQL (USE_PGBOUNCER=true para ativar)
       - USE_PGBOUNCER=false
       - PGBOUNCER_DATABASE_URL=
 
       # [OBRIGATÓRIO] Segurança JWT (gere chaves aleatórias fortes em produção)
       - SECRET_KEY=
-      - ACCESS_TOKEN_EXPIRE_MINUTES=
+      - ACCESS_TOKEN_EXPIRE_MINUTES=0
       # [OBRIGATÓRIO] Pepper secreto do servidor para Argon2id + HMAC-SHA256
       - SECURITY_PASSWORD_PEPPER=
 
@@ -164,14 +160,10 @@ services:
       - BACKBLAZE_BUCKET_NAME=
       - BACKBLAZE_CDN_URL=
 
-      # Aliases compatíveis do Backblaze B2 e pastas de destino
-      - B2_ENDPOINT_URL=
-      - B2_KEY_ID=
-      - B2_APPLICATION_KEY=
-      - B2_BUCKET_NAME=
-      - B2_FOLDER=
-      - B2_VIDEOS_FOLDER=
-      - B2_RETENTION_MAX=
+      # Pastas de destino e retenção no Backblaze B2
+      - B2_FOLDER=liveflow/backups/
+      - B2_VIDEOS_FOLDER=hotwebinar/videos/
+      - B2_RETENTION_MAX=30
 
       # [OPCIONAL] LiveKit SFU (para reuniões com 100+ participantes no LiveFlow Meet)
       # Se ficar vazio, utiliza automaticamente o fallback WebRTC P2P
@@ -203,7 +195,7 @@ services:
   # =========================================================================
   frontend:
     # Imagem Docker publicada do frontend (ajuste para o seu registry/tag)
-    image: aryalvesfernandes/hotwebinar:frontend-1.0.2
+    image: aryalvesfernandes/hotwebinar:frontend-1.0.3
     # Configura o Hostname para identificação no Swarm
     hostname: "{{.Service.Name}}.{{.Task.Slot}}"
     # Configura a rede do serviço
@@ -219,15 +211,15 @@ services:
       # [OBRIGATÓRIO] Conexão com o PostgreSQL já existente no servidor
       - DATABASE_URL=
       # [OPCIONAL] Tamanho do pool base e overflow do SQLAlchemy
-      - DB_POOL_SIZE=
-      - DB_MAX_OVERFLOW=
+      - DB_POOL_SIZE=20
+      - DB_MAX_OVERFLOW=30
       # [OPCIONAL] PgBouncer como pooler na frente do PostgreSQL (USE_PGBOUNCER=true para ativar)
       - USE_PGBOUNCER=false
       - PGBOUNCER_DATABASE_URL=
 
       # [OBRIGATÓRIO] Segurança JWT (gere chaves aleatórias fortes em produção)
       - SECRET_KEY=
-      - ACCESS_TOKEN_EXPIRE_MINUTES=
+      - ACCESS_TOKEN_EXPIRE_MINUTES=0
       # [OBRIGATÓRIO] Pepper secreto do servidor para Argon2id + HMAC-SHA256
       - SECURITY_PASSWORD_PEPPER=
 
@@ -248,14 +240,10 @@ services:
       - BACKBLAZE_BUCKET_NAME=
       - BACKBLAZE_CDN_URL=
 
-      # Aliases compatíveis do Backblaze B2 e pastas de destino
-      - B2_ENDPOINT_URL=
-      - B2_KEY_ID=
-      - B2_APPLICATION_KEY=
-      - B2_BUCKET_NAME=
-      - B2_FOLDER=
-      - B2_VIDEOS_FOLDER=
-      - B2_RETENTION_MAX=
+      # Pastas de destino e retenção no Backblaze B2
+      - B2_FOLDER=liveflow/backups/
+      - B2_VIDEOS_FOLDER=hotwebinar/videos/
+      - B2_RETENTION_MAX=30
 
       # [OPCIONAL] LiveKit SFU (para reuniões com 100+ participantes no LiveFlow Meet)
       # Se ficar vazio, utiliza automaticamente o fallback WebRTC P2P

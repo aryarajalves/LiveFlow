@@ -288,4 +288,21 @@ describe('WebinarModal Component', () => {
     fireEvent.change(scheduleSelect, { target: { value: 'instant' } });
     expect(scheduleSelect).toHaveValue('instant');
   });
+
+  it('não dispara fetch 404 de histórico do chat ou inscritos no modo Criar Novo Webinar', () => {
+    const fetchSpy = vi.fn();
+    global.fetch = fetchSpy;
+
+    render(
+      <ToastProvider>
+        <WebinarModal isOpen={true} initialData={null} onClose={vi.fn()} onSave={vi.fn()} />
+      </ToastProvider>
+    );
+
+    fireEvent.change(screen.getByTestId('input-webinar-title'), { target: { value: 'Call Teste' } });
+    fireEvent.click(screen.getByTestId('btn-more-tabs'));
+    fireEvent.click(screen.getByTestId('tab-attendees-settings'));
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
 });

@@ -7,62 +7,6 @@ import { useToast } from '../../context/ToastContext';
 import { useVideoUpload } from '../../context/VideoUploadContext';
 import './webinar-management.css';
 
-// Webinars iniciais para demonstração e fallback offline
-const INITIAL_WEBINARS = [
-  {
-    id: 1,
-    title: 'Como Multiplicar Suas Vendas com Lives Automáticas Gravadas',
-    slug: 'vendas-automaticas',
-    scheduleType: 'just_in_time',
-    videoUrl: 'https://cdn.plyr.io/static/demo/View_From_A_Blue_Moon_Trailer-576p.mp4',
-    durationMinutes: 45,
-    baseViewers: 420,
-    status: 'active',
-    scriptedMessages: [
-      { id: 'sc-1', offset: 2, author: 'Rodrigo Alves', text: 'Boa noite pessoal! Ansioso pela aula.' },
-      { id: 'sc-2', offset: 5, author: 'Camila Duarte', text: 'O som tá perfeito aqui de SP!' },
-      { id: 'sc-3', offset: 11, author: 'Equipe LiveFlow', text: 'Sejam bem-vindos! Enviem dúvidas no chat.', isModerator: true },
-      { id: 'sc-4', offset: 18, author: 'Lucas Andrade', text: '111 ouvindo bem!' },
-    ],
-    offer: {
-      triggerTime: 12,
-      title: 'Acesso VIP: Método LiveFlow Pro',
-      description: 'Condição exclusiva liberada apenas para quem está ao vivo nesta sessão.',
-      originalPrice: 'R$ 997,00',
-      promoPrice: '12x de R$ 49,90 ou R$ 497 à vista',
-      buttonText: 'QUERO GARANTIR MINHA VAGA COM DESCONTO',
-      checkoutUrl: 'https://pay.hotmart.com/demo',
-      durationSeconds: 600,
-      initialSpots: 14,
-    },
-  },
-  {
-    id: 2,
-    title: 'Funil Perpétuo de Alta Conversão para Infoprodutores',
-    slug: 'funil-perpetuo',
-    scheduleType: 'instant',
-    videoUrl: 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',
-    durationMinutes: 60,
-    baseViewers: 280,
-    status: 'draft',
-    scriptedMessages: [
-      { id: 'sc-10', offset: 10, author: 'Mariana Silva', text: 'Começou agora?' },
-      { id: 'sc-11', offset: 25, author: 'Felipe Rocha', text: 'Top demais essa sacada!' },
-    ],
-    offer: {
-      triggerTime: 35,
-      title: 'Mentoria Funil Perpétuo 100k',
-      description: 'Acompanhamento de 6 semanas direto com nosso time.',
-      originalPrice: 'R$ 2.997,00',
-      promoPrice: 'R$ 1.497,00',
-      buttonText: 'APLICAR PARA A MENTORIA',
-      checkoutUrl: 'https://pay.hotmart.com/mentoria',
-      durationSeconds: 900,
-      initialSpots: 5,
-    },
-  },
-];
-
 const mapBackendToFrontend = (item) => ({
   id: item.id,
   title: item.title,
@@ -160,17 +104,7 @@ const mapFrontendToBackend = (formData) => ({
 });
 
 export default function WebinarManagement({ onOpenLiveWebinar, onOpenLandingWebinar }) {
-  const [webinars, setWebinars] = useState(() => {
-    const saved = localStorage.getItem('hotwebinar_items');
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch {
-        // fallback
-      }
-    }
-    return INITIAL_WEBINARS;
-  });
+  const [webinars, setWebinars] = useState([]);
 
   const [loading, setLoading] = useState(false);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
@@ -195,7 +129,7 @@ export default function WebinarManagement({ onOpenLiveWebinar, onOpenLandingWebi
       });
       if (res.ok) {
         const data = await res.json();
-        if (Array.isArray(data) && data.length > 0) {
+        if (Array.isArray(data)) {
           const mapped = data.map(mapBackendToFrontend);
           persistWebinars(mapped);
         }

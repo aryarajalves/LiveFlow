@@ -301,5 +301,25 @@ describe('Webinar Management Module (Painel do Produtor)', () => {
         expect(screen.getByText('Webinar de Teste Unitário')).toBeInTheDocument();
       });
     });
+
+    it('deve iniciar vazio sem exibir webinars de demonstração quando o banco está limpo', async () => {
+      localStorage.setItem('auth_token', 'fake-token');
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => [],
+      });
+
+      render(
+        <ToastProvider>
+          <WebinarManagement onOpenLiveWebinar={vi.fn()} />
+        </ToastProvider>
+      );
+
+      await waitFor(() => {
+        expect(global.fetch).toHaveBeenCalledWith('/api/v1/webinars', expect.any(Object));
+      });
+      expect(screen.queryByText(/Como Multiplicar Suas Vendas/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Funil Perpétuo de Alta Conversão/i)).not.toBeInTheDocument();
+    });
   });
 });

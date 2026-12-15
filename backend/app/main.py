@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.database import engine, direct_engine, Base, SessionLocal
 from app.core.security import get_password_hash
-from app.core.logger import logger
+from app.core.logger import configure_uvicorn_logging, logger
 from app.models.user import User
 from app.models.backup import BackupSchedule, BackupHistory
 from app.models.infrastructure import SystemAlertConfig, SystemPeakMetric, SystemConnectionHistory
@@ -49,6 +49,7 @@ def init_superadmin():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    configure_uvicorn_logging()
     # Retry loop com backoff para aguardar o Postgres iniciar com segurança
     import time
     for attempt in range(1, 11):

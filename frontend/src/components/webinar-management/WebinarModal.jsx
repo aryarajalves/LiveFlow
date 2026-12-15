@@ -275,10 +275,12 @@ export default function WebinarModal({ isOpen, initialData, onSave, onClose }) {
 
             {/* Aba 5: Inscritos / Leads Coletados */}
             {activeTab === 'attendees' && (
-              <WebinarAttendeesTab webinarId={formData.id} webinarSlug={formData.slug} />
+              <WebinarAttendeesTab webinarId={formData.id} webinarSlug={isEditing ? formData.slug : ''} />
             )}
 
-            {activeTab === 'recordings' && isMeeting && <WebinarRecordingsTab webinarId={formData.id} webinarSlug={formData.slug} />}
+            {activeTab === 'recordings' && isMeeting && (
+              <WebinarRecordingsTab webinarId={formData.id} webinarSlug={isEditing ? formData.slug : ''} />
+            )}
             {activeTab === 'retention' && !isMeeting && isEditing && (
               <WebinarRetentionTab
                 webinarId={formData.id}
@@ -324,7 +326,7 @@ export default function WebinarModal({ isOpen, initialData, onSave, onClose }) {
             {activeTab === 'chat_history' && (isMeeting || isEditing) && (
               <WebinarChatHistoryTab
                 webinarId={formData.id}
-                webinarSlug={formData.slug}
+                webinarSlug={isEditing ? formData.slug : ''}
                 isRecordedMode={!isMeeting}
                 onPromoteToScript={(msg) => setFormData((prev) => ({
                   ...prev,

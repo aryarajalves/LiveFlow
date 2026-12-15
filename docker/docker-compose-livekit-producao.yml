@@ -1,0 +1,72 @@
+version: "3.7"
+
+# =============================================================================
+# Stack de Produção — LiveKit SFU Self-Hosted (LiveFlow Meet 100+ participantes)
+# =============================================================================
+# Pré-requisitos na VPS:
+#   1. Criar registro DNS tipo A: livekit.aryaraj.shop -> IP da sua VPS
+#   2. Liberar no firewall da VPS (UFW / painel da nuvem):
+#        - 7881/tcp (WebRTC via TCP fallback)
+#        - 7882/udp (WebRTC via UDP mux - mídia de áudio e vídeo)
+#   3. Trocar a chave/secret abaixo em "keys:" por um segredo forte (36+ chars)
+#   4. Na stack principal do LiveFlow (docker-compose-producao.yml), preencher:
+#        - LIVEKIT_URL=wss://livekit.aryaraj.shop
+#        - LIVEKIT_API_KEY=APIliveflowprod01
+#        - LIVEKIT_API_SECRET=<mesmo_secret_definido_abaixo>
+# =============================================================================
+
+services:
+  livekit:
+    # Imagem imutável do LiveKit Server (multi-arch linux/amd64 e linux/arm64)
+    image: livekit/livekit-server:v1.8.4
+    hostname: "{{.Service.Name}}.{{.Task.Slot}}"
+    # Portas de mídia WebRTC expostas direto no host (obrigatório mode: host no Swarm)
+    ports:
+      - target: 7881
+        published: 7881
+        protocol: tcp
+        mode: host
+      - target: 7882
+        published: 7882
+        protocol: udp
+        mode: host
+    networks:
+      - network_swarm_public
+    environment:
+      # Configuração YAML embutida (não precisa criar arquivo externo na VPS)
+      LIVEKIT_CONFIG: |
+        port: 7880
+        bind_addresses:
+          - ""
+        rtc:
+          tcp_port: 7881
+          udp_port: 7882
+          use_external_ip: true
+        keys:
+          APIliveflowprod01: TROQUE_POR_UM_SECRET_FORTE_COM_36_OU_MAIS_CARACTERES
+        logging:
+          level: info
+    deploy:
+      mode: replicated
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager
+      resources:
+        limits:
+          cpus: "2"
+          memory: 2048M
+      labels:
+        # Sinalização WebSocket (wss://livekit.aryaraj.shop) via Traefik com SSL
+        - traefik.enable=true
+        - traefik.http.routers.liveflow-livekit.rule=Host(`livekit.aryaraj.shop`)
+        - traefik.http.routers.liveflow-livekit.entrypoints=websecure
+        - traefik.http.routers.liveflow-livekit.tls.certresolver=letsencryptresolver
+        - traefik.http.routers.liveflow-livekit.service=liveflow-livekit
+        - traefik.http.services.liveflow-livekit.loadbalancer.server.port=7880
+        - traefik.http.services.liveflow-livekit.loadbalancer.passHostHeader=true
+
+networks:
+  network_swarm_public:
+    name: network_swarm_public
+    external: true
