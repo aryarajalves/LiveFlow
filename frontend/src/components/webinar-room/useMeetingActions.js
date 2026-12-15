@@ -60,6 +60,27 @@ export default function useMeetingActions({
     }
   }, [wsRef, peerId, userName, setAdminChatMessages, setChatMessages]);
 
+  const editChatMessage = useCallback((messageId, newText, isAdminChannel = false) => {
+    const cleaned = String(newText || '').trim();
+    if (!messageId || !cleaned) return;
+    const updater = (prev) => prev.map((m) => (m.id === messageId ? { ...m, text: cleaned, edited: true } : m));
+    if (isAdminChannel) setAdminChatMessages(updater);
+    else setChatMessages(updater);
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: 'chat_message_edit', message_id: messageId, text: cleaned, is_admin_channel: Boolean(isAdminChannel), user_name: userName || 'Participante' }));
+    }
+  }, [wsRef, userName, setAdminChatMessages, setChatMessages]);
+
+  const deleteChatMessage = useCallback((messageId, isAdminChannel = false) => {
+    if (!messageId) return;
+    const updater = (prev) => prev.filter((m) => m.id !== messageId && m.parentId !== messageId);
+    if (isAdminChannel) setAdminChatMessages(updater);
+    else setChatMessages(updater);
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: 'chat_message_delete', message_id: messageId, is_admin_channel: Boolean(isAdminChannel), user_name: userName || 'Participante' }));
+    }
+  }, [wsRef, userName, setAdminChatMessages, setChatMessages]);
+
   const sendMediaState = useCallback((cameraState, micState, screenShareState) => {
     if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
     const payload = { type: 'media_state', camera_on: cameraState, mic_on: micState };
@@ -198,6 +219,8 @@ export default function useMeetingActions({
     sendChatMessage,
     sendAdminChatMessage,
     reactToChatMessage,
+    editChatMessage,
+    deleteChatMessage,
     sendMediaState,
     toggleLocalHandRaised,
     promotePeerToAdmin,

@@ -14,6 +14,7 @@ from app.core.logger import logger
 from app.models.user import User
 from app.models.webinar import Webinar, WebinarChatMessage, WebinarOffer, WebinarAttendee
 from app.api.v1.endpoints.users import get_current_user
+from app.services.recording_events import recording_events
 from app.schemas.webinar import (
     WebinarCreate,
     WebinarUpdate,
@@ -534,6 +535,7 @@ def save_meeting_recording(
     db.commit()
     db.refresh(webinar)
     logger.info(f"[LiveFlow Meet] Gravação registrada na sala '{slug}': {new_rec['id']} (s3_key={new_rec['s3_key']})")
+    recording_events.broadcast_threadsafe(webinar.id, webinar.slug, {"type": "recording_saved", "recording": new_rec})
     return new_rec
 
 
@@ -578,6 +580,7 @@ def rename_meeting_recording(
     flag_modified(webinar, "landing_page_config")
     db.commit()
     logger.info(f"[LiveFlow Meet] Gravação '{recording_id}' renomeada para '{new_title}' (webinar_id={webinar.id}).")
+    recording_events.broadcast_threadsafe(webinar.id, webinar.slug, {"type": "recording_renamed", "recording": updated_rec})
     return updated_rec
 
 
@@ -628,6 +631,7 @@ def delete_meeting_recording(
     logger.info(
         f"[LiveFlow Meet] Gravação '{recording_id}' excluída (webinar_id={webinar.id}, s3_key={s3_key}, b2_deleted={b2_deleted})."
     )
+    recording_events.broadcast_threadsafe(webinar.id, webinar.slug, {"type": "recording_deleted", "recording_id": recording_id})
     return {
         "status": "ok",
         "deleted_id": recording_id,
@@ -831,26 +835,32 @@ async def live_meeting_signaling_ws(
     if not resolved_phone and ((lead_id and str(lead_id).isdigit()) or user_name):
         resolved_phone = await asyncio.to_thread(_resolve_ws_peer_phone, ws_app, slug, lead_id, user_name)
 
-    existing_peers = await meeting_signaling.connect(slug, peer_id, user_name, websocket, phone=resolved_phone)
-    is_first_user = len(existing_peers) == 0
-    general_history, admin_history = await asyncio.to_thread(_load_ws_chat_history, ws_app, slug, is_first_user)
-
-    # Envia lista de participantes já conectados, histórico do chat e se este peer é o 1º usuário (Super Admin)
-    await websocket.send_json({
-        "type": "room_peers",
-        "peers": existing_peers,
-        "phone": resolved_phone,
-        "is_super_admin": is_first_user,
-        "is_admin": is_first_user,
-        "can_share_screen": is_first_user,
-        "room_started_at": meeting_signaling.get_room_started_at_ms(slug),
-        "chat_history": general_history,
-        "admin_chat_history": admin_history,
-    })
+    from app.services.meeting_signaling_service import read_waiting_room_default
+    waiting_enabled = meeting_signaling.init_waiting_room(slug, await asyncio.to_thread(read_waiting_room_default, ws_app, slug))
+    if waiting_enabled and meeting_signaling.has_active_peers(slug):
+        await meeting_signaling.enqueue_waiting_peer(slug, peer_id, user_name, websocket, phone=resolved_phone)
+    else:
+        existing_peers = await meeting_signaling.connect(slug, peer_id, user_name, websocket, phone=resolved_phone)
+        is_first_user = len(existing_peers) == 0
+        general_history, admin_history = await asyncio.to_thread(_load_ws_chat_history, ws_app, slug, is_first_user)
+        await websocket.send_json({
+            "type": "room_peers", "peers": existing_peers, "phone": resolved_phone,
+            "is_super_admin": is_first_user, "is_admin": is_first_user, "can_share_screen": is_first_user,
+            "waiting_room_enabled": waiting_enabled,
+            "waiting_peers": meeting_signaling.get_waiting_peers_list(slug) if is_first_user else [],
+            "room_started_at": meeting_signaling.get_room_started_at_ms(slug),
+            "chat_history": general_history, "admin_chat_history": admin_history,
+        })
 
     try:
         while True:
             data = await websocket.receive_json()
+            if meeting_signaling.is_peer_waiting(slug, peer_id):
+                continue
+            if await meeting_signaling.handle_waiting_room_event(slug, peer_id, data, lambda: asyncio.to_thread(lambda: _load_ws_chat_history(ws_app, slug, False)[0])):
+                continue
+            if await meeting_signaling.handle_chat_mutation_event(slug, peer_id, data, ws_app):
+                continue
             msg_type = data.get("type")
             if msg_type == "admin_role" and data.get("target_peer"):
                 is_promoted = bool(data.get("is_admin"))

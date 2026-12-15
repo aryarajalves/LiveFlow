@@ -86,11 +86,11 @@ export default function useMeetingRecorder({
 
     if (recStream && typeof MediaRecorder !== 'undefined') {
       try {
-        const mimeCandidates = ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus', 'video/webm'];
+        const mimeCandidates = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
         const supportedMime = typeof MediaRecorder.isTypeSupported === 'function'
           ? mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m))
           : null;
-        const recorderOptions = { audioBitsPerSecond: 128000, videoBitsPerSecond: 2500000 };
+        const recorderOptions = { audioBitsPerSecond: 128000, videoBitsPerSecond: 4500000 };
         if (supportedMime) recorderOptions.mimeType = supportedMime;
 
         const recorder = new MediaRecorder(recStream, recorderOptions);
@@ -98,7 +98,7 @@ export default function useMeetingRecorder({
         recorder.onstop = () => {
           setPendingRecording({ blob: new Blob(recordedChunksRef.current, { type: 'video/webm' }), durationSec: recordingSecondsRef.current });
         };
-        recorder.start(250);
+        recorder.start(1000);
         mediaRecorderRef.current = recorder;
       } catch {}
     }

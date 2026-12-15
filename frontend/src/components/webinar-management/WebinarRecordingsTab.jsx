@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
-import { Video, Download, Cloud, Clock, Calendar, Edit3, Check, X, ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Video, Download, Cloud, Clock, Calendar, Edit3, Check, X, ChevronLeft, ChevronRight, Trash2, Loader2 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
+import useRecordingsWebSocket from './useRecordingsWebSocket';
 
 const formatBrasiliaDate = (isoStr) => {
   try {
@@ -41,6 +42,27 @@ export default function WebinarRecordingsTab({ webinarId, webinarSlug, pageSize 
   const [deletingRecording, setDeletingRecording] = useState(false);
 
   const targetId = webinarId || webinarSlug;
+
+  const handleRealtimeSaved = useCallback((rec) => {
+    setRecordings((prev) => [rec, ...prev.filter((item) => item.id !== rec.id)]);
+    setCurrentPage(1);
+    addToast(`Nova gravação recebida: "${rec.title || 'Gravação da Reunião'}"`, 'success');
+  }, [addToast]);
+
+  const handleRealtimeRenamed = useCallback((rec) => {
+    setRecordings((prev) => prev.map((item) => (item.id === rec.id ? { ...item, title: rec.title } : item)));
+  }, []);
+
+  const handleRealtimeDeleted = useCallback((recId) => {
+    setRecordings((prev) => prev.filter((item) => item.id !== recId));
+  }, []);
+
+  const { wsConnected, uploadingRecording } = useRecordingsWebSocket({
+    targetId,
+    onRecordingSaved: handleRealtimeSaved,
+    onRecordingRenamed: handleRealtimeRenamed,
+    onRecordingDeleted: handleRealtimeDeleted,
+  });
 
   useEffect(() => {
     let isMounted = true;
@@ -175,14 +197,61 @@ export default function WebinarRecordingsTab({ webinarId, webinarSlug, pageSize 
 
   return (
     <div className="tab-pane-recordings" data-testid="pane-recordings" style={{ padding: '4px 0' }}>
-      <div style={{ marginBottom: '16px' }}>
-        <h3 style={{ fontSize: '15px', fontWeight: 700, color: '#0f172a', margin: '0 0 4px' }}>
-          Gravações da Reunião (Backblaze B2)
-        </h3>
-        <p style={{ fontSize: '12.5px', color: '#64748b', margin: 0 }}>
-          Visualize, renomeie e baixe as gravações realizadas nesta sala do LiveFlow Meet.
-        </p>
+      <div style={{ marginBottom: '16px', display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+        <div>
+          <h3 style={{ fontSize: '15px', fontWeight: 700, color: '#0f172a', margin: '0 0 4px' }}>
+            Gravações da Reunião (Backblaze B2)
+          </h3>
+          <p style={{ fontSize: '12.5px', color: '#64748b', margin: 0 }}>
+            Visualize, renomeie e baixe as gravações realizadas nesta sala do LiveFlow Meet.
+          </p>
+        </div>
+        {wsConnected && (
+          <span
+            data-testid="recordings-ws-status"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '4px 10px',
+              borderRadius: '999px',
+              background: '#ecfdf5',
+              border: '1px solid #a7f3d0',
+              color: '#047857',
+              fontSize: '11.5px',
+              fontWeight: 600,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#10b981', display: 'inline-block' }} />
+            Tempo real conectado
+          </span>
+        )}
       </div>
+
+      {uploadingRecording && (
+        <div
+          data-testid="recordings-realtime-uploading"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+            padding: '12px 14px',
+            marginBottom: '14px',
+            borderRadius: '10px',
+            background: '#eff6ff',
+            border: '1px solid #bfdbfe',
+            color: '#1e40af',
+            fontSize: '13px',
+            fontWeight: 500,
+          }}
+        >
+          <Loader2 size={16} className="spin" style={{ flexShrink: 0 }} />
+          <span>
+            Recebendo nova gravação <strong>"{uploadingRecording.title}"</strong> ({uploadingRecording.recorded_by}) — aparecerá aqui automaticamente ao concluir o envio.
+          </span>
+        </div>
+      )}
 
       {loading ? (
         <div style={{ padding: '28px', textAlign: 'center', color: '#64748b', fontSize: '13px' }}>

@@ -155,4 +155,67 @@ describe('WebinarRecordingsTab - Duração, Renomeação, Exclusão e Paginaçã
     expect(screen.queryByTestId('delete-recording-modal')).not.toBeInTheDocument();
     expect(screen.getByText('Aula 02')).toBeInTheDocument();
   });
+
+  it('deve exibir aviso de envio em andamento e inserir nova gravação automaticamente via WebSocket sem F5', async () => {
+    const instances = [];
+    class MockWebSocket {
+      static OPEN = 1;
+      constructor(url) {
+        this.url = url;
+        this.readyState = 1;
+        this.send = vi.fn();
+        this.close = vi.fn();
+        instances.push(this);
+      }
+    }
+    const originalWs = global.WebSocket;
+    global.WebSocket = MockWebSocket;
+    localStorage.setItem('auth_token', 'jwt-teste');
+
+    try {
+      render(
+        <ToastProvider>
+          <WebinarRecordingsTab webinarId={10} webinarSlug="sala-gravacoes" />
+        </ToastProvider>
+      );
+
+      expect(await screen.findByText('Aula 01')).toBeInTheDocument();
+      expect(instances.length).toBe(1);
+      expect(instances[0].url).toContain('/api/v1/webinars/10/recordings/ws?token=jwt-teste');
+
+      // Simula conexão aberta e aviso de envio em andamento
+      instances[0].onopen?.();
+      expect(await screen.findByTestId('recordings-ws-status')).toHaveTextContent('Tempo real conectado');
+
+      instances[0].onmessage?.({
+        data: JSON.stringify({
+          type: 'recording_uploading',
+          recording_id: 'rec-ws-99',
+          title: 'Gravação Ao Vivo WS',
+          recorded_by: 'Aryaraj',
+        }),
+      });
+      expect(await screen.findByTestId('recordings-realtime-uploading')).toHaveTextContent('Gravação Ao Vivo WS');
+
+      // Simula chegada da gravação finalizada via WebSocket
+      instances[0].onmessage?.({
+        data: JSON.stringify({
+          type: 'recording_saved',
+          recording: {
+            id: 'rec-ws-99',
+            title: 'Gravação Ao Vivo WS',
+            duration_seconds: 95,
+            storage: 'backblaze_b2',
+            video_url: 'https://cdn.b2/rec-ws-99.webm',
+            created_at: '2026-12-15T18:00:00Z',
+          },
+        }),
+      });
+
+      expect(await screen.findByText('Gravação Ao Vivo WS')).toBeInTheDocument();
+      expect(screen.queryByTestId('recordings-realtime-uploading')).not.toBeInTheDocument();
+    } finally {
+      global.WebSocket = originalWs;
+    }
+  });
 });

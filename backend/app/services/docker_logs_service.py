@@ -2,20 +2,23 @@
 Serviço para leitura e monitoramento de logs dos contêineres Docker do projeto.
 Utiliza comunicação direta via socket Unix (/var/run/docker.sock) sem necessidade de bibliotecas externas pesadas.
 """
+import json
 import os
 import re
 import socket
 from datetime import datetime
+from typing import Any, Dict, List, Optional
 from zoneinfo import ZoneInfo
-from typing import List, Dict, Any
+
 from app.core.logger import logger
 
 DOCKER_SOCKET_PATH = "/var/run/docker.sock"
 BR_TIMEZONE = ZoneInfo("America/Sao_Paulo")
 
-# Contêineres monitorados do projeto (apenas backend e frontend)
+# Contêineres monitorados do projeto (nomes locais padrão; em Docker Swarm são descobertos dinamicamente)
 CONTAINER_SERVICES = {
     "backend": "hotwebina-backend",
+    "worker": "hotwebina-worker",
     "frontend": "hotwebina-frontend",
 }
 
@@ -116,6 +119,124 @@ def clean_docker_stream(body: bytes) -> List[str]:
                 lines.append(formatted)
     return lines
 
+def _decode_chunked_body(raw_body: bytes) -> bytes:
+    """Decodifica corpo HTTP com Transfer-Encoding: chunked."""
+    out = bytearray()
+    pos = 0
+    total = len(raw_body)
+    while pos < total:
+        line_end = raw_body.find(b"\r\n", pos)
+        if line_end == -1:
+            break
+        size_hex = raw_body[pos:line_end].split(b";", 1)[0].strip()
+        try:
+            chunk_size = int(size_hex, 16)
+        except ValueError:
+            return raw_body
+        pos = line_end + 2
+        if chunk_size == 0:
+            break
+        out.extend(raw_body[pos:pos + chunk_size])
+        pos += chunk_size + 2
+    return bytes(out)
+
+
+def _docker_unix_get(path: str, timeout: float = 5.0) -> tuple[str, bytes]:
+    """Executa uma requisição HTTP GET direta no socket Unix do Docker."""
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    sock.settimeout(timeout)
+    sock.connect(DOCKER_SOCKET_PATH)
+    try:
+        request = f"GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
+        sock.sendall(request.encode("utf-8"))
+        response = b""
+        while True:
+            chunk = sock.recv(4096)
+            if not chunk:
+                break
+            response += chunk
+    finally:
+        sock.close()
+
+    header_bytes, _, body_bytes = response.partition(b"\r\n\r\n")
+    header_text = header_bytes.decode("utf-8", errors="ignore")
+    status_line = header_text.splitlines()[0] if header_text else ""
+    if "transfer-encoding: chunked" in header_text.lower():
+        body_bytes = _decode_chunked_body(body_bytes)
+    return status_line, body_bytes
+
+
+def select_container_from_list(
+    containers: List[Dict[str, Any]],
+    service_name: str,
+    current_hostname: Optional[str] = None,
+) -> str:
+    """Seleciona o nome/ID real do container para o serviço (suporta Docker Compose local e Docker Swarm)."""
+    default_name = CONTAINER_SERVICES.get(service_name, f"hotwebina-{service_name}")
+    if not containers:
+        return default_name
+
+    # 1. Nome exato local (ex.: /hotwebina-backend)
+    for c in containers:
+        names = [str(n).lstrip("/") for n in (c.get("Names") or [])]
+        if default_name in names:
+            return default_name
+
+    # Descobre o namespace da stack Swarm do próprio container atual (se disponível)
+    current_stack = None
+    host = (current_hostname or socket.gethostname() or "").strip()
+    if host:
+        for c in containers:
+            cid = str(c.get("Id") or "")
+            names = [str(n).lstrip("/") for n in (c.get("Names") or [])]
+            labels = c.get("Labels") or {}
+            if (cid and cid.startswith(host)) or any(host in n for n in names):
+                current_stack = labels.get("com.docker.stack.namespace")
+                if current_stack:
+                    break
+
+    def _matches_service(c: Dict[str, Any]) -> int:
+        labels = c.get("Labels") or {}
+        svc_label = str(labels.get("com.docker.swarm.service.name") or "").lower()
+        stack_ns = str(labels.get("com.docker.stack.namespace") or "")
+        image = str(c.get("Image") or "").lower()
+        names = [str(n).lstrip("/").lower() for n in (c.get("Names") or [])]
+        state = str(c.get("State") or "").lower()
+        running_bonus = 10 if state == "running" else 0
+
+        # Mesma stack Swarm do backend atual + serviço exato (<stack>_backend, <stack>_worker, <stack>_frontend)
+        if current_stack and stack_ns == current_stack and svc_label.endswith(f"_{service_name}"):
+            return 100 + running_bonus
+        # Serviço Swarm terminando com _<service_name> usando imagem do projeto hotwebinar
+        if svc_label.endswith(f"_{service_name}") and "hotwebinar" in image:
+            return 80 + running_bonus
+        # Nome de container contendo _<service_name>. usando imagem hotwebinar
+        if "hotwebinar" in image and any(f"_{service_name}." in n or n.endswith(f"-{service_name}") for n in names):
+            return 60 + running_bonus
+        return 0
+
+    best = max(containers, key=_matches_service, default=None)
+    if best and _matches_service(best) > 0:
+        names = [str(n).lstrip("/") for n in (best.get("Names") or [])]
+        return names[0] if names else str(best.get("Id") or default_name)
+
+    return default_name
+
+
+def resolve_container_name(service_name: str) -> str:
+    """Resolve dinamicamente o container (local ou Swarm) via Docker API, com fallback seguro."""
+    default_name = CONTAINER_SERVICES.get(service_name, f"hotwebina-{service_name}")
+    try:
+        status_line, body = _docker_unix_get("/containers/json?all=1", timeout=3.0)
+        if "200" in status_line:
+            containers = json.loads(body.decode("utf-8", errors="replace"))
+            if isinstance(containers, list):
+                return select_container_from_list(containers, service_name)
+    except Exception as exc:
+        logger.debug(f"Autodescoberta de container para '{service_name}' usou fallback '{default_name}': {exc}")
+    return default_name
+
+
 def fetch_container_logs(
     service_name: str,
     tail: int = 100,
@@ -124,24 +245,26 @@ def fetch_container_logs(
     end_time: str = None
 ) -> Dict[str, Any]:
     """Obtém as linhas de log do contêiner Docker, com suporte opcional a filtro de data e horário de Brasília."""
-    container_name = CONTAINER_SERVICES.get(service_name)
-    if not container_name:
+    default_container = CONTAINER_SERVICES.get(service_name)
+    if not default_container:
         return {
             "service": service_name,
             "container": "unknown",
             "available": False,
             "logs": [],
-            "error": f"Serviço '{service_name}' inválido. Disponíveis: backend, frontend."
+            "error": f"Serviço '{service_name}' inválido. Disponíveis: backend, worker, frontend."
         }
 
     if not os.path.exists(DOCKER_SOCKET_PATH):
         return {
             "service": service_name,
-            "container": container_name,
+            "container": default_container,
             "available": False,
             "logs": [f"[{service_name.upper()}] Socket do Docker ({DOCKER_SOCKET_PATH}) não está acessível no container."],
             "error": "Docker socket indisponível."
         }
+
+    container_name = resolve_container_name(service_name)
 
     try:
         query_params = ["stdout=1", "stderr=1", "timestamps=1"]

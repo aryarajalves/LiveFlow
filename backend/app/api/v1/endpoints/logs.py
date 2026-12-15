@@ -17,6 +17,7 @@ def list_available_services(
     """Retorna os serviços disponíveis para visualização de logs."""
     labels = {
         "backend": "Backend (FastAPI)",
+        "worker": "Worker (Agendador & Backups)",
         "frontend": "Frontend (Nginx / Vite)",
     }
     return [

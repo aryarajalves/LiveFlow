@@ -17,6 +17,9 @@ import {
   UserCog,
   AlertTriangle,
   Film,
+  Shield,
+  Headphones,
+  HeadphoneOff,
 } from 'lucide-react';
 import MeetReactionsPicker from './MeetReactionsPicker';
 
@@ -25,6 +28,8 @@ export default function MeetControlsDock({
   onToggleMic,
   cameraOn,
   onToggleCamera,
+  isDeafened = false,
+  onToggleDeafen,
   noiseSuppressionOn,
   onToggleNoiseSuppression,
   backgroundBlurOn = false,
@@ -43,6 +48,9 @@ export default function MeetControlsDock({
   onOpenProfileModal,
   onOpenPanicModal,
   onOpenVideoInjectionModal,
+  onOpenLiveEngagementModal,
+  waitingRoomEnabled = false,
+  onToggleWaitingRoom,
   isChatOpen,
   onToggleChat,
   onSendReaction,
@@ -89,6 +97,20 @@ export default function MeetControlsDock({
       >
         {cameraOn ? <Video size={19} /> : <VideoOff size={19} />}
       </button>
+
+      {/* 2.5 Mutar Fone de Ouvido (Deafen — não escutar áudio da chamada) */}
+      {onToggleDeafen && (
+        <button
+          type="button"
+          className={`meet-dock-btn ${isDeafened ? 'is-off' : ''}`}
+          onClick={onToggleDeafen}
+          data-testid="btn-meet-deafen"
+          title={isDeafened ? 'Ativar áudio do fone de ouvido' : 'Mutar fone de ouvido (não escutar ninguém)'}
+          aria-label="Fone de ouvido"
+        >
+          {isDeafened ? <HeadphoneOff size={19} /> : <Headphones size={19} />}
+        </button>
+      )}
 
       {/* 3. Compartilhar Tela (Essencial) */}
       <button
@@ -263,6 +285,40 @@ export default function MeetControlsDock({
               >
                 <UserCog size={16} />
                 <span>Minhas Informações</span>
+              </button>
+            )}
+
+            {/* Engajamento ao Vivo (Enquetes, Materiais e Anúncio Fixado - Apenas Moderadores) */}
+            {canViewParticipants && onOpenLiveEngagementModal && (
+              <button
+                type="button"
+                className="meet-dock-btn is-noise-off"
+                onClick={() => {
+                  onOpenLiveEngagementModal();
+                  setMoreMenuOpen(false);
+                }}
+                data-testid="btn-open-live-engagement"
+                style={{ width: '100%', justifyContent: 'flex-start', borderRadius: '10px', height: '40px' }}
+              >
+                <Sparkles size={16} />
+                <span>Engajamento ao Vivo</span>
+              </button>
+            )}
+
+            {/* Sala de Espera (Aprovação Manual - Apenas Moderadores) */}
+            {canViewParticipants && onToggleWaitingRoom && (
+              <button
+                type="button"
+                className={`meet-dock-btn ${waitingRoomEnabled ? 'is-noise-on' : 'is-noise-off'}`}
+                onClick={() => {
+                  onToggleWaitingRoom(!waitingRoomEnabled);
+                  setMoreMenuOpen(false);
+                }}
+                data-testid="btn-toggle-waiting-room"
+                style={{ width: '100%', justifyContent: 'flex-start', borderRadius: '10px', height: '40px' }}
+              >
+                <Shield size={16} />
+                <span>{waitingRoomEnabled ? 'Sala de Espera: Ativa' : 'Sala de Espera: Desativada'}</span>
               </button>
             )}
 

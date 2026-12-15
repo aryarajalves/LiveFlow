@@ -10,6 +10,20 @@ export async function uploadRecordingToCloud({ slug, title, customTitle, userNam
   let finalS3Key = '';
   let isB2 = false;
 
+  // Notifica em tempo real (via WebSocket) os administradores na aba Gravações que o envio iniciou
+  try {
+    fetch(`/api/v1/webinars/public/${slug}/recordings/upload-status`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        recording_id: recId,
+        title: finalTitle,
+        status: 'uploading',
+        recorded_by: userName || 'Host',
+      }),
+    }).catch(() => {});
+  } catch {}
+
   try {
     const presignRes = await fetch(`/api/v1/webinars/public/${slug}/recording-upload-url`, {
       method: 'POST',

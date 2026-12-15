@@ -14,6 +14,7 @@ function formatMmSs(seconds) {
 export default function WebinarEngagementReplayTab({
   webinarId,
   slug,
+  isMeeting = false,
   videoTranscript = [],
   replayEnabled = false,
   replayExpiresAt = '',
@@ -260,6 +261,7 @@ export default function WebinarEngagementReplayTab({
 
       {/* Seção 3: Materiais para Download (Handouts) & Reações */}
       <HandoutsSection
+        isMeeting={isMeeting}
         handouts={handouts}
         reactionsEnabled={reactionsEnabled}
         showReactionNames={showReactionNames}
@@ -268,12 +270,14 @@ export default function WebinarEngagementReplayTab({
         onChangeShowReactionNames={(val) => updateConfig({ show_reaction_names: val })}
       />
 
-      <ReactionBurstsSection
-        webinarId={webinarId}
-        videoTranscript={videoTranscript}
-        reactionBursts={reactionBursts}
-        onChangeBursts={(nextBursts) => updateConfig({ reaction_bursts: nextBursts })}
-      />
+      {!isMeeting && (
+        <ReactionBurstsSection
+          webinarId={webinarId}
+          videoTranscript={videoTranscript}
+          reactionBursts={reactionBursts}
+          onChangeBursts={(nextBursts) => updateConfig({ reaction_bursts: nextBursts })}
+        />
+      )}
     </div>
   );
 }

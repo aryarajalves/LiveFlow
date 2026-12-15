@@ -137,10 +137,15 @@ describe('MeetParticipantsModal Component', () => {
     expect(screen.getByTestId('btn-toggle-admin-peer-1')).toBeInTheDocument();
     expect(screen.getByTestId('participant-phone-peer-1')).toHaveTextContent('(11) 99999-0001');
     fireEvent.click(screen.getByText('Convidado 1'));
+    expect(screen.getByTestId('meet-mod-confirm-modal')).toBeInTheDocument();
+    expect(onPromoteAdmin).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('meet-mod-confirm-backdrop'));
+    expect(screen.getByTestId('meet-mod-confirm-modal')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('btn-confirm-mod-action'));
     expect(onPromoteAdmin).toHaveBeenCalledWith('peer-1', 'Convidado 1', true);
   });
 
-  it('deve exibir o botão Passar Superadmin apenas para o Super Admin e acionar onTransferSuperAdmin', () => {
+  it('deve exibir o botão Passar Superadmin apenas para o Super Admin e acionar onTransferSuperAdmin após confirmação', () => {
     const onTransferSuperAdmin = vi.fn();
 
     render(
@@ -158,10 +163,13 @@ describe('MeetParticipantsModal Component', () => {
     const transferBtn = screen.getByTestId('btn-transfer-superadmin-peer-1');
     expect(transferBtn).toBeInTheDocument();
     fireEvent.click(transferBtn);
+    expect(screen.getByTestId('meet-mod-confirm-modal')).toBeInTheDocument();
+    expect(onTransferSuperAdmin).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('btn-confirm-mod-action'));
     expect(onTransferSuperAdmin).toHaveBeenCalledWith('peer-1', 'Convidado 1');
   });
 
-  it('deve permitir ao Admin/Superadmin liberar ou bloquear compartilhamento de tela para participantes comuns', () => {
+  it('deve permitir ao Admin/Superadmin liberar ou bloquear compartilhamento de tela após confirmação', () => {
     const onToggleScreenSharePermission = vi.fn();
 
     render(
@@ -179,6 +187,9 @@ describe('MeetParticipantsModal Component', () => {
     const toggleScreenBtn = screen.getByTestId('btn-toggle-screenshare-peer-1');
     expect(toggleScreenBtn).toHaveTextContent('Liberar Tela');
     fireEvent.click(toggleScreenBtn);
+    expect(screen.getByTestId('meet-mod-confirm-modal')).toBeInTheDocument();
+    expect(onToggleScreenSharePermission).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('btn-confirm-mod-action'));
     expect(onToggleScreenSharePermission).toHaveBeenCalledWith('peer-1', 'Convidado 1', true);
   });
 

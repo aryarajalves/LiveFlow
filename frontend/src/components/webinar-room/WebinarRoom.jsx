@@ -64,6 +64,7 @@ export default function WebinarRoom({
   const [liveMeetingAdminChatMessages, setLiveMeetingAdminChatMessages] = useState([]);
   const [liveModeratorMessages, setLiveModeratorMessages] = useState([]);
   const [canAccessAdminChat, setCanAccessAdminChat] = useState(Boolean(isSuperAdmin));
+  const [liveMeetSticky, setLiveMeetSticky] = useState(null);
   const liveMeetingChatSenderRef = useRef(null);
   const liveMeetingAdminChatSenderRef = useRef(null);
   const liveMeetingChatReactorRef = useRef(null);
@@ -289,6 +290,9 @@ export default function WebinarRoom({
               ? `O Super Admin (${endedByHostInfo}) encerrou a chamada para todos os participantes.`
               : 'A sua conexão com a sala foi encerrada. Esta aba pode ser fechada com segurança.'}
           </p>
+          {endedByHostInfo && liveData?.engagementConfig?.post_webinar_redirect?.enabled && (
+            <PostWebinarRedirectOverlay redirectConfig={liveData.engagementConfig.post_webinar_redirect} isEnded={true} />
+          )}
           {!endedByHostInfo && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <button
@@ -384,17 +388,13 @@ export default function WebinarRoom({
               )}
               onLeave={handleLeaveMeeting}
               onChatMessagesChange={setLiveMeetingChatMessages}
-              registerChatSender={(sender) => {
-                liveMeetingChatSenderRef.current = sender;
-              }}
+              registerChatSender={(s) => { liveMeetingChatSenderRef.current = s; }}
               onAdminChatMessagesChange={setLiveMeetingAdminChatMessages}
-              registerAdminChatSender={(sender) => {
-                liveMeetingAdminChatSenderRef.current = sender;
-              }}
-              registerChatReactor={(reactor) => {
-                liveMeetingChatReactorRef.current = reactor;
-              }}
+              registerAdminChatSender={(s) => { liveMeetingAdminChatSenderRef.current = s; }}
+              registerChatReactor={(r) => { liveMeetingChatReactorRef.current = r; }}
               onAdminStatusChange={setCanAccessAdminChat}
+              engagementConfig={liveData.engagementConfig}
+              onStickyAnnouncementChange={setLiveMeetSticky}
               isChatOpen={isChatOpen}
               onToggleChat={() => setIsChatOpen((prev) => !prev)}
             />
@@ -471,8 +471,10 @@ export default function WebinarRoom({
               adminMessages={liveMeetingAdminChatMessages}
               onSendAdminMessage={(text, parentId) => liveMeetingAdminChatSenderRef.current?.(text, parentId)}
               onReactMessage={(msgId, emoji, isAdmin) => liveMeetingChatReactorRef.current?.(msgId, emoji, isAdmin)}
+              onEditMessage={(msgId, text, isAdmin) => liveMeetingChatReactorRef.current?.edit?.(msgId, text, isAdmin)}
+              onDeleteMessage={(msgId, isAdmin) => liveMeetingChatReactorRef.current?.remove?.(msgId, isAdmin)}
               onToggleCollapse={() => setIsChatOpen(false)}
-              stickyAnnouncement={isLiveMeeting ? null : liveData.engagementConfig?.sticky_announcement}
+              stickyAnnouncement={isLiveMeeting ? (liveMeetSticky || (liveData.engagementConfig?.sticky_announcement?.enabled ? { ...liveData.engagementConfig.sticky_announcement, offset_seconds: 0 } : null)) : liveData.engagementConfig?.sticky_announcement}
               onRecordedUserMessage={(text, videoSec) => {
                 const targetSlug = liveData?.slug || slug;
                 if (!targetSlug) return;

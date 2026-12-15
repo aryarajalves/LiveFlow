@@ -17,8 +17,8 @@
 
 .meet-modal-card {
   width: 100%;
-  max-width: 650px;
-  max-height: 80vh;
+  max-width: 720px;
+  max-height: 82vh;
   background: #202124;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 14px;
@@ -116,30 +116,62 @@
   background: rgba(250, 204, 21, 0.15);
 }
 
+/* Barra de Busca de Participantes */
+.meet-participants-search-bar {
+  padding: 12px 20px 0;
+}
+
+.meet-participants-search-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: #e8eaed;
+  font-size: 13px;
+  outline: none;
+}
+
+.meet-participants-search-input:focus {
+  border-color: rgba(138, 180, 248, 0.55);
+}
+
 /* Lista Geral de Participantes */
 .meet-participants-list {
   padding: 14px 20px;
   overflow-y: auto;
+  overflow-x: hidden;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .participant-row {
   display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 12px 14px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 10px;
+  gap: 10px;
+}
+
+.participant-row-header {
+  display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 12px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 10px;
   gap: 12px;
+  min-width: 0;
 }
 
 .participant-info {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
+  flex: 1;
 }
 
 .participant-avatar-circle {
@@ -170,6 +202,7 @@
 .participant-tags {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
@@ -217,18 +250,23 @@
 
 .mod-buttons-group {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .btn-mod-action {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 5px 9px;
-  border-radius: 6px;
-  font-size: 11px;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  font-size: 11.5px;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   border: 1px solid transparent;
   transition: all 0.15s;
@@ -279,9 +317,32 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
   padding: 12px 20px;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
   background: #17181b;
+}
+
+.meet-pagination-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.meet-pagination-size-select {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #e8eaed;
+  border-radius: 7px;
+  padding: 5px 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.meet-pagination-size-select option {
+  background: #202124;
+  color: #e8eaed;
 }
 
 .btn-pagination {

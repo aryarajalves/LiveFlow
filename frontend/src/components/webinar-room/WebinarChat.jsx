@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Send, MessageSquare, ArrowDown, ShieldCheck, PanelRightClose, Lock, CornerDownRight } from 'lucide-react';
 import ChatThreadModal, { CompactReactionsBar } from './ChatThreadModal';
 import ChatStickyAnnouncementBanner from './ChatStickyAnnouncementBanner';
+import ChatDeleteConfirmModal from './ChatDeleteConfirmModal';
+import { ChatMessageInlineEditor, ChatMessageEditDeleteButtons } from './ChatMessageEditControls';
 
 const EMPTY_LIST = [];
 
@@ -87,6 +89,8 @@ export default function WebinarChat({
   adminMessages = EMPTY_LIST,
   onSendAdminMessage,
   onReactMessage,
+  onEditMessage,
+  onDeleteMessage,
   onToggleCollapse,
   onRecordedUserMessage,
   stickyAnnouncement = null,
@@ -97,6 +101,8 @@ export default function WebinarChat({
   const [activeChatTab, setActiveChatTab] = useState('public'); // 'public' | 'admin'
   const [activeThreadParentId, setActiveThreadParentId] = useState(null);
   const [localReactions, setLocalReactions] = useState({});
+  const [editingMsgId, setEditingMsgId] = useState(null);
+  const [deletingMsg, setDeletingMsg] = useState(null);
   const chatListRef = useRef(null);
 
   useEffect(() => {
@@ -106,36 +112,25 @@ export default function WebinarChat({
     }
   }, [canAccessAdminChat, activeChatTab]);
 
-  const liveFormattedMessages = (externalMessages || []).map((m) => ({
+  const mapLiveMsg = (m, isAdminChannel = false) => ({
     id: m.id,
     parentId: m.parentId || null,
     reactions: m.reactions,
-    author: m.authorName || 'Participante',
+    author: m.authorName || (isAdminChannel ? 'Admin' : 'Participante'),
     authorPhone: m.authorPhone || '',
     text: m.text,
+    edited: Boolean(m.edited),
     isUser: m.isMe,
+    ...(isAdminChannel ? { isModerator: true } : {}),
     shortTime: formatBrasiliaShortTime(m.timestamp),
     shortDateTime: formatBrasiliaShortDateTime(m.timestamp),
     dateKey: formatBrasiliaDateKey(m.timestamp),
     dateBadge: formatBrasiliaDateBadge(m.timestamp),
     fullDateTime: formatBrasiliaFullDateTime(m.timestamp),
-  }));
+  });
 
-  const adminFormattedMessages = (adminMessages || []).map((m) => ({
-    id: m.id,
-    parentId: m.parentId || null,
-    reactions: m.reactions,
-    author: m.authorName || 'Admin',
-    authorPhone: m.authorPhone || '',
-    text: m.text,
-    isUser: m.isMe,
-    isModerator: true,
-    shortTime: formatBrasiliaShortTime(m.timestamp),
-    shortDateTime: formatBrasiliaShortDateTime(m.timestamp),
-    dateKey: formatBrasiliaDateKey(m.timestamp),
-    dateBadge: formatBrasiliaDateBadge(m.timestamp),
-    fullDateTime: formatBrasiliaFullDateTime(m.timestamp),
-  }));
+  const liveFormattedMessages = (externalMessages || []).map((m) => mapLiveMsg(m, false));
+  const adminFormattedMessages = (adminMessages || []).map((m) => mapLiveMsg(m, true));
 
   const isAdminTab = isLiveMeeting && canAccessAdminChat && activeChatTab === 'admin';
   const activeMessages = isLiveMeeting
@@ -368,15 +363,39 @@ export default function WebinarChat({
                   </div>
                 )}
 
-                <p className="chat-message-text">{msg.text}</p>
+                {editingMsgId === msg.id ? (
+                  <ChatMessageInlineEditor
+                    initialText={msg.text}
+                    onCancel={() => setEditingMsgId(null)}
+                    onSave={(nextText) => {
+                      if (onEditMessage) onEditMessage(msg.id, nextText, isAdminTab);
+                      else setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, text: nextText, edited: true } : m)));
+                      setEditingMsgId(null);
+                    }}
+                  />
+                ) : (
+                  <p className="chat-message-text">
+                    {msg.text}
+                    {msg.edited && <span style={{ fontSize: '10.5px', color: '#94a3b8', marginLeft: '6px' }}>(editado)</span>}
+                  </p>
+                )}
 
-                {/* Barra Compacta: Só reações ativas + botão 😊+ e botão Responder (abre Popup) */}
+                {/* Barra Compacta: Reações + Editar/Excluir + Responder */}
                 <div className="chat-message-actions">
                   <CompactReactionsBar
                     msg={msg}
                     getReactionCount={getReactionCount}
                     onToggleReaction={handleToggleReaction}
                   />
+                  {isLiveMeeting && (
+                    <ChatMessageEditDeleteButtons
+                      msg={msg}
+                      canEdit={Boolean(msg.isUser)}
+                      canDelete={Boolean(msg.isUser || canAccessAdminChat)}
+                      onStartEdit={(m) => setEditingMsgId(m.id)}
+                      onRequestDelete={(m) => setDeletingMsg(m)}
+                    />
+                  )}
                   <button
                     type="button"
                     className="chat-reply-trigger-btn"
@@ -443,6 +462,18 @@ export default function WebinarChat({
           <Send size={16} />
         </button>
       </form>
+
+      {/* Popup de Confirmação para Exclusão de Comentário */}
+      <ChatDeleteConfirmModal
+        message={deletingMsg}
+        onCancel={() => setDeletingMsg(null)}
+        onConfirm={(target) => {
+          if (onDeleteMessage) onDeleteMessage(target.id, isAdminTab);
+          else setMessages((prev) => prev.filter((m) => m.id !== target.id && m.parentId !== target.id));
+          if (activeThreadParentId === target.id) setActiveThreadParentId(null);
+          setDeletingMsg(null);
+        }}
+      />
 
       {/* Popup Centralizado da Thread de Respostas */}
       {activeThreadParent && (

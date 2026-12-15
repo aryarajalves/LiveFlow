@@ -189,6 +189,27 @@ function createAudioMixer({ cameraStream, screenStream, fallbackStream, containe
   };
 }
 
+function createAntiThrottleTicker(callback, intervalMs) {
+  // Web Worker não sofre throttling de 1 FPS do Chrome quando o apresentador muda de aba
+  if (typeof Worker !== 'undefined' && typeof Blob !== 'undefined' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+    try {
+      const code = `let t = setInterval(() => postMessage(0), ${Math.max(16, intervalMs)}); onmessage = () => { clearInterval(t); close(); };`;
+      const blobUrl = URL.createObjectURL(new Blob([code], { type: 'application/javascript' }));
+      const worker = new Worker(blobUrl);
+      worker.onmessage = () => callback();
+      return () => {
+        try { worker.postMessage('stop'); } catch {}
+        try { worker.terminate(); } catch {}
+        try { URL.revokeObjectURL(blobUrl); } catch {}
+      };
+    } catch {
+      // Fallback para setInterval abaixo
+    }
+  }
+  const id = setInterval(callback, intervalMs);
+  return () => clearInterval(id);
+}
+
 export function createMeetingStageRecordingStream({
   stageElement,
   containerElement,
@@ -208,10 +229,12 @@ export function createMeetingStageRecordingStream({
     return { stream: fallbackStream, stopComposer: () => {} };
   }
 
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true }) || canvas.getContext('2d');
   if (!ctx) {
     return { stream: fallbackStream, stopComposer: () => {} };
   }
+  ctx.imageSmoothingEnabled = true;
+  if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'high';
 
   const drawFrame = () => {
     ctx.fillStyle = '#131314';
@@ -219,33 +242,36 @@ export function createMeetingStageRecordingStream({
 
     const maximizedTile = stageElement?.querySelector?.('.meet-participant-tile.is-maximized');
     if (maximizedTile) {
-      drawTileContent(ctx, maximizedTile, 16, 16, canvas.width - 32, canvas.height - 32, userName, true);
+      drawTileContent(ctx, maximizedTile, 12, 12, canvas.width - 24, canvas.height - 24, userName, true);
       return;
     }
 
     const tiles = stageElement ? Array.from(stageElement.querySelectorAll('.meet-participant-tile')) : [];
     if (tiles.length === 0) {
-      drawTileContent(ctx, { querySelector: () => null }, 16, 16, canvas.width - 32, canvas.height - 32, userName, false);
+      drawTileContent(ctx, { querySelector: () => null }, 12, 12, canvas.width - 24, canvas.height - 24, userName, false);
       return;
     }
 
-    const stageRect = stageElement.getBoundingClientRect ? stageElement.getBoundingClientRect() : { width: 0, height: 0 };
-    const useDomRects = stageRect.width > 0 && stageRect.height > 0 && tiles.every((t) => t.getBoundingClientRect?.().width > 0);
+    // Foco automático na tela compartilhada (estilo Zoom/Loom) + câmera em PiP no canto inferior direito
+    const screenTile = tiles.find((t) => {
+      const sv = t.querySelector?.('video.meet-tile-screenshare');
+      return sv && sv.readyState >= 2 && sv.videoWidth > 0;
+    });
 
-    if (useDomRects) {
-      const scaleX = canvas.width / stageRect.width;
-      const scaleY = canvas.height / stageRect.height;
-      tiles.forEach((tile) => {
-        const r = tile.getBoundingClientRect();
-        const x = (r.left - stageRect.left) * scaleX;
-        const y = (r.top - stageRect.top) * scaleY;
-        const w = r.width * scaleX;
-        const h = r.height * scaleY;
-        drawTileContent(ctx, tile, x, y, w, h, userName, false);
-      });
+    if (screenTile) {
+      drawTileContent(ctx, screenTile, 12, 12, canvas.width - 24, canvas.height - 24, userName, true);
+      const camTile = tiles.find((t) => t !== screenTile && Boolean(getTileVisualSource(t))) || tiles.find((t) => t !== screenTile);
+      if (camTile) {
+        const pipW = 256;
+        const pipH = 144;
+        const pipX = canvas.width - pipW - 24;
+        const pipY = canvas.height - pipH - 24;
+        drawTileContent(ctx, camTile, pipX, pipY, pipW, pipH, userName, false);
+      }
       return;
     }
 
+    // Grade determinística sem getBoundingClientRect() (evita layout thrashing a 30 FPS)
     const cols = tiles.length <= 1 ? 1 : tiles.length <= 4 ? 2 : 3;
     const rows = Math.ceil(tiles.length / cols);
     const gap = 12;
@@ -261,15 +287,15 @@ export function createMeetingStageRecordingStream({
   };
 
   drawFrame();
-  const intervalId = setInterval(drawFrame, 42); // ~24 FPS contínuos
-  const composedStream = canvas.captureStream(24);
+  const stopTicker = createAntiThrottleTicker(drawFrame, 33); // 30 FPS contínuos sem throttling de aba
+  const composedStream = canvas.captureStream(30);
   const mixer = createAudioMixer({ cameraStream, screenStream, fallbackStream, containerElement, stageElement });
   mixer.tracks.forEach((t) => composedStream.addTrack(t));
 
   return {
     stream: composedStream,
     stopComposer: () => {
-      clearInterval(intervalId);
+      stopTicker();
       mixer.stop();
       composedStream.getVideoTracks().forEach((t) => t.stop());
     },

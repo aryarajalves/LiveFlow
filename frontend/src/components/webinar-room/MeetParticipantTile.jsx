@@ -1,5 +1,5 @@
-import React from 'react';
-import { Mic, MicOff, Shield, Hand, Maximize2, Minimize2, Monitor } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Mic, MicOff, Shield, Hand, Maximize2, Minimize2, Monitor, Volume2, VolumeX } from 'lucide-react';
 import MeetBackgroundBlurVideo from './MeetBackgroundBlurVideo';
 import './meet-tile-maximize.css';
 
@@ -40,7 +40,31 @@ export default function MeetParticipantTile({
   onRequestUnmutePeer,
   onLowerHand,
   reactions = [],
+  isDeafened = false,
+  peerVolume = 100,
+  onChangeVolume,
 }) {
+  const [volumeOpen, setVolumeOpen] = useState(false);
+  const audioRef = useRef(null);
+  const volumeBoxRef = useRef(null);
+
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.volume = Math.max(0, Math.min(1, Number(peerVolume) / 100));
+      audioRef.current.muted = Boolean(isDeafened || Number(peerVolume) === 0);
+    }
+  }, [peerVolume, isDeafened]);
+
+  useEffect(() => {
+    if (!volumeOpen) return undefined;
+    const handleClickOutside = (e) => {
+      if (volumeBoxRef.current && !volumeBoxRef.current.contains(e.target)) {
+        setVolumeOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [volumeOpen]);
   const name = isLocal ? peer.name : (peer.name || 'Participante');
   const isRemoteSharing = Boolean(!isLocal && peer.isSharingScreen);
   const isCameraOn = isLocal ? localCameraOn : Boolean(peer.cameraOn !== false || isRemoteSharing);
@@ -83,8 +107,13 @@ export default function MeetParticipantTile({
         <audio
           autoPlay
           playsInline
+          muted={Boolean(isDeafened || Number(peerVolume) === 0)}
           data-testid={`meet-peer-audio-${peer.id}`}
-          ref={(el) => onAttachStream && onAttachStream(el, peer.stream)}
+          ref={(el) => {
+            audioRef.current = el;
+            if (el) el.volume = Math.max(0, Math.min(1, Number(peerVolume) / 100));
+            if (onAttachStream) onAttachStream(el, peer.stream);
+          }}
         />
       )}
 
@@ -162,8 +191,59 @@ export default function MeetParticipantTile({
         <span>{name} {isLocal ? '(Você)' : ''}</span>
       </div>
 
-      {/* Ações no Canto Superior Direito: Moderação Rápida + Maximizar/Restaurar */}
+      {/* Ações no Canto Superior Direito: Volume Individual + Moderação Rápida + Maximizar/Restaurar */}
       <div className="meet-tile-top-actions">
+        {!isLocal && onChangeVolume && (
+          <div ref={volumeBoxRef} style={{ position: 'relative' }}>
+            <button
+              type="button"
+              className="btn-tile-maximize always-visible"
+              onClick={() => setVolumeOpen((prev) => !prev)}
+              title={isDeafened ? 'Fone silenciado' : `Volume de ${name}: ${peerVolume}%`}
+              data-testid={`btn-peer-volume-${peer.id}`}
+              style={
+                isDeafened || Number(peerVolume) === 0
+                  ? { background: 'rgba(220, 38, 38, 0.85)', color: '#ffffff' }
+                  : undefined
+              }
+            >
+              {isDeafened || Number(peerVolume) === 0 ? <VolumeX size={14} /> : <Volume2 size={14} />}
+              {Number(peerVolume) < 100 && !isDeafened && <span style={{ fontSize: '11px' }}>{peerVolume}%</span>}
+            </button>
+            {volumeOpen && (
+              <div
+                data-testid={`popover-peer-volume-${peer.id}`}
+                style={{
+                  position: 'absolute',
+                  top: '36px',
+                  right: 0,
+                  zIndex: 40,
+                  width: '180px',
+                  padding: '10px 12px',
+                  borderRadius: '10px',
+                  background: 'rgba(15, 23, 42, 0.96)',
+                  border: '1px solid rgba(148, 163, 184, 0.28)',
+                  boxShadow: '0 12px 30px rgba(0, 0, 0, 0.5)',
+                  color: '#f8fafc',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11.5px', fontWeight: 600, marginBottom: '6px' }}>
+                  <span>Volume ({name.split(' ')[0]})</span>
+                  <span data-testid={`peer-volume-value-${peer.id}`}>{peerVolume}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={peerVolume}
+                  onChange={(e) => onChangeVolume(Number(e.target.value))}
+                  data-testid={`slider-peer-volume-${peer.id}`}
+                  style={{ width: '100%', accentColor: '#6366f1', cursor: 'pointer' }}
+                />
+              </div>
+            )}
+          </div>
+        )}
         {canModerate && !isLocal && (
           <div className="meet-tile-mod-actions">
             {isMicOn ? (

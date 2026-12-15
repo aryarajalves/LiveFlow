@@ -36,6 +36,9 @@ export default function MeetStageGrid({
   speakingPeers = [],
   spotlightPeerId = null,
   onClearSpotlight,
+  isDeafened = false,
+  peerVolumes = {},
+  onChangePeerVolume,
   pageSize = 9,
 }) {
   const [maximizedTileId, setMaximizedTileId] = useState(null);
@@ -209,6 +212,9 @@ export default function MeetStageGrid({
               onRequestUnmutePeer={onRequestUnmutePeer}
               onLowerHand={onLowerHand}
               reactions={tileReactions[peer.id] || []}
+              isDeafened={isDeafened}
+              peerVolume={peerVolumes[peer.id] ?? 100}
+              onChangeVolume={onChangePeerVolume ? (vol) => onChangePeerVolume(peer.id, vol) : undefined}
             />
           );
         })}
@@ -217,15 +223,22 @@ export default function MeetStageGrid({
       {/* Mantém áudio ativo de participantes que estão em outras páginas */}
       {offpageAudioPeers.length > 0 && (
         <div style={{ display: 'none' }} aria-hidden="true">
-          {offpageAudioPeers.map((peer) => (
-            <audio
-              key={`offpage-${peer.id}`}
-              autoPlay
-              playsInline
-              data-testid={`meet-offpage-audio-${peer.id}`}
-              ref={(el) => attachStream(el, peer.stream)}
-            />
-          ))}
+          {offpageAudioPeers.map((peer) => {
+            const pVol = peerVolumes[peer.id] ?? 100;
+            return (
+              <audio
+                key={`offpage-${peer.id}`}
+                autoPlay
+                playsInline
+                muted={Boolean(isDeafened || pVol === 0)}
+                data-testid={`meet-offpage-audio-${peer.id}`}
+                ref={(el) => {
+                  attachStream(el, peer.stream);
+                  if (el) el.volume = Math.max(0, Math.min(1, pVol / 100));
+                }}
+              />
+            );
+          })}
         </div>
       )}
 

@@ -16,6 +16,9 @@ import MeetProfileModal from './MeetProfileModal';
 import MeetPanicModal from './MeetPanicModal';
 import MeetVideoInjectionModal from './MeetVideoInjectionModal';
 import MeetInjectedVideoOverlay from './MeetInjectedVideoOverlay';
+import MeetWaitingRoomScreen from './MeetWaitingRoomScreen';
+import MeetLiveEngagementModal from './MeetLiveEngagementModal';
+import MeetLiveEngagementOverlay from './MeetLiveEngagementOverlay';
 import './live-meeting-room.css';
 import './meet-google-theme.css';
 
@@ -36,6 +39,8 @@ export default function LiveMeetingRoom({
   onAdminStatusChange,
   isChatOpen = true,
   onToggleChat,
+  engagementConfig = null,
+  onStickyAnnouncementChange,
 }) {
   const { addToast } = useToast();
   const containerRef = useRef(null);
@@ -45,6 +50,9 @@ export default function LiveMeetingRoom({
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [isPanicModalOpen, setIsPanicModalOpen] = useState(false);
   const [isVideoInjectionModalOpen, setIsVideoInjectionModalOpen] = useState(false);
+  const [isLiveEngagementModalOpen, setIsLiveEngagementModalOpen] = useState(false);
+  const [isDeafened, setIsDeafened] = useState(false);
+  const [peerVolumes, setPeerVolumes] = useState({});
   const [displayUserName, setDisplayUserName] = useState(userName);
   const [sfuActive, setSfuActive] = useState(false);
   const [localAvatarUrl, setLocalAvatarUrl] = useState(() => {
@@ -60,8 +68,8 @@ export default function LiveMeetingRoom({
   };
 
   const {
-    peerId, remotePeers, chatMessages, adminChatMessages, isConnected, isReconnecting, isLocalHandRaised, isLocalSuperAdmin, isLocalAdmin, canShareScreen, localPhone, roomStartedAt, spotlightPeerId, injectedVideo,
-    sendChatMessage, sendAdminChatMessage, reactToChatMessage, sendMediaState, updateLocalProfile, syncScreenShareTrack, toggleLocalHandRaised, promotePeerToAdmin, transferSuperAdmin, setPeerScreenSharePermission, endMeetingForAll, muteRemotePeer, requestUnmuteRemotePeer, lowerPeerHand, sendMeetReaction, triggerPanicRedirect, spotlightPeer, injectVideoToRoom, stopInjectedVideo,
+    peerId, remotePeers, chatMessages, adminChatMessages, isConnected, isReconnecting, isLocalHandRaised, isLocalSuperAdmin, isLocalAdmin, canShareScreen, localPhone, roomStartedAt, spotlightPeerId, injectedVideo, waitingRoomStatus, waitingRoomEnabled, waitingPeers, liveActivePoll, liveReleasedHandoutIds, liveStickyAnnouncement,
+    sendChatMessage, sendAdminChatMessage, reactToChatMessage, editChatMessage, deleteChatMessage, sendMediaState, updateLocalProfile, syncScreenShareTrack, toggleLocalHandRaised, promotePeerToAdmin, transferSuperAdmin, setPeerScreenSharePermission, endMeetingForAll, muteRemotePeer, requestUnmuteRemotePeer, lowerPeerHand, sendMeetReaction, triggerPanicRedirect, spotlightPeer, injectVideoToRoom, stopInjectedVideo, admitWaitingPeer, admitAllWaiting, rejectWaitingPeer, toggleWaitingRoom, launchLivePoll, closeLivePoll, toggleLiveHandout, toggleLiveStickyAnnouncement,
   } = useLiveMeetingWebRTC({
     slug, userName: displayUserName, leadId, userPhone, localAvatarUrl, localStream: media.localStream,
     initialIsAdmin: Boolean(isSuperAdmin), disableP2PMedia: sfuActive,
@@ -120,8 +128,16 @@ export default function LiveMeetingRoom({
   useEffect(() => { if (registerChatSender) registerChatSender(sendChatMessage); }, [registerChatSender, sendChatMessage]);
   useEffect(() => { if (onAdminChatMessagesChange) onAdminChatMessagesChange(adminChatMessages); }, [adminChatMessages, onAdminChatMessagesChange]);
   useEffect(() => { if (registerAdminChatSender) registerAdminChatSender(sendAdminChatMessage); }, [registerAdminChatSender, sendAdminChatMessage]);
-  useEffect(() => { if (registerChatReactor) registerChatReactor(reactToChatMessage); }, [registerChatReactor, reactToChatMessage]);
+  useEffect(() => {
+    if (registerChatReactor) {
+      const fn = (msgId, emoji, isAdmin) => reactToChatMessage(msgId, emoji, isAdmin);
+      fn.edit = editChatMessage;
+      fn.remove = deleteChatMessage;
+      registerChatReactor(fn);
+    }
+  }, [registerChatReactor, reactToChatMessage, editChatMessage, deleteChatMessage]);
   useEffect(() => { if (onAdminStatusChange) onAdminStatusChange(isEffectiveAdmin); }, [isEffectiveAdmin, onAdminStatusChange]);
+  useEffect(() => { if (onStickyAnnouncementChange) onStickyAnnouncementChange(liveStickyAnnouncement); }, [liveStickyAnnouncement, onStickyAnnouncementChange]);
 
   const recorder = useMeetingRecorder({
     slug, title, userName, containerRef,
@@ -142,8 +158,56 @@ export default function LiveMeetingRoom({
     }
   };
 
+  if (waitingRoomStatus === 'waiting' || waitingRoomStatus === 'rejected') {
+    return (
+      <MeetWaitingRoomScreen
+        title={title}
+        status={waitingRoomStatus}
+        userName={displayUserName}
+        onLeave={() => handleHangup({ endedByHost: false })}
+      />
+    );
+  }
+
   return (
     <div ref={containerRef} className={`live-meeting-container ${isFullscreen ? 'is-fullscreen' : ''}`} data-testid="live-meeting-room">
+      {isEffectiveAdmin && waitingPeers.length > 0 && (
+        <div
+          data-testid="meet-waiting-room-alert"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+            padding: '8px 16px',
+            background: 'rgba(79, 70, 229, 0.22)',
+            borderBottom: '1px solid rgba(129, 140, 248, 0.45)',
+            color: '#e0e7ff',
+            fontSize: '13px',
+          }}
+        >
+          <span>
+            ⏳ <strong>{waitingPeers.length}</strong> {waitingPeers.length === 1 ? 'pessoa aguardando' : 'pessoas aguardando'} na Sala de Espera
+          </span>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <button
+              type="button"
+              onClick={() => setIsParticipantsModalOpen(true)}
+              style={{ padding: '4px 10px', borderRadius: '6px', border: '1px solid rgba(165, 180, 252, 0.5)', background: 'transparent', color: '#e0e7ff', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
+            >
+              Ver fila
+            </button>
+            <button
+              type="button"
+              onClick={admitAllWaiting}
+              data-testid="btn-quick-admit-all"
+              style={{ padding: '4px 10px', borderRadius: '6px', border: 'none', background: '#10b981', color: '#ffffff', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}
+            >
+              Liberar Todos
+            </button>
+          </div>
+        </div>
+      )}
       <MeetTopbar
         slug={slug} title={title} logoUrl={logoUrl} roomStartedAt={roomStartedAt}
         isModerator={isEffectiveAdmin} isReconnecting={isReconnecting}
@@ -171,6 +235,16 @@ export default function LiveMeetingRoom({
         onMuteRemotePeer={muteRemotePeer} onRequestUnmutePeer={requestUnmuteRemotePeer} onLowerHand={lowerPeerHand}
         tileReactions={tileReactions} speakingPeers={livekitSpeakingPeers}
         spotlightPeerId={spotlightPeerId} onClearSpotlight={() => spotlightPeer(null, '')}
+        isDeafened={isDeafened}
+        peerVolumes={peerVolumes}
+        onChangePeerVolume={(pid, vol) => setPeerVolumes((prev) => ({ ...prev, [pid]: vol }))}
+      />
+
+      <MeetLiveEngagementOverlay
+        slug={slug}
+        engagementConfig={engagementConfig}
+        liveActivePoll={liveActivePoll}
+        liveReleasedHandoutIds={liveReleasedHandoutIds}
       />
 
       <MeetRecordingBanner
@@ -181,6 +255,14 @@ export default function LiveMeetingRoom({
       <MeetControlsDock
         micOn={media.micOn} onToggleMic={() => media.setMicOn((prev) => !prev)}
         cameraOn={media.cameraOn} onToggleCamera={media.handleToggleCamera}
+        isDeafened={isDeafened}
+        onToggleDeafen={() => {
+          setIsDeafened((prev) => {
+            const next = !prev;
+            addToast(next ? '🔇 Fone silenciado — você não está ouvindo o áudio da chamada.' : '🎧 Áudio da chamada reativado.', next ? 'info' : 'success');
+            return next;
+          });
+        }}
         noiseSuppressionOn={media.noiseSuppressionOn} onToggleNoiseSuppression={media.handleToggleNoiseSuppression}
         backgroundBlurOn={media.backgroundBlurOn} onToggleBackgroundBlur={media.handleToggleBackgroundBlur}
         isSharingScreen={media.isSharingScreen} canShareScreen={effectiveCanShareScreen}
@@ -192,15 +274,29 @@ export default function LiveMeetingRoom({
         onOpenParticipantsModal={() => setIsParticipantsModalOpen(true)} onOpenProfileModal={() => setIsProfileModalOpen(true)}
         onOpenPanicModal={() => setIsPanicModalOpen(true)}
         onOpenVideoInjectionModal={() => setIsVideoInjectionModalOpen(true)}
+        onOpenLiveEngagementModal={() => setIsLiveEngagementModalOpen(true)}
+        waitingRoomEnabled={waitingRoomEnabled}
+        onToggleWaitingRoom={(nextEnabled) => {
+          toggleWaitingRoom(nextEnabled);
+          addToast(nextEnabled ? '🛡️ Sala de Espera ativada! Novos participantes aguardarão aprovação.' : 'Sala de Espera desativada (entrada livre).', nextEnabled ? 'success' : 'info');
+        }}
         isChatOpen={isChatOpen} onToggleChat={onToggleChat}
         onSendReaction={(emoji) => { pushReaction(peerId, emoji); sendMeetReaction(emoji); }}
         onLeave={() => (isLocalSuperAdmin ? setIsLeaveModalOpen(true) : handleHangup())}
       />
 
       <MeetLeaveModal
-        isOpen={isLeaveModalOpen} remotePeersCount={mergedRemotePeers.length}
+        isOpen={isLeaveModalOpen}
+        remotePeersCount={mergedRemotePeers.length}
+        remotePeers={mergedRemotePeers}
         onCancel={() => setIsLeaveModalOpen(false)}
         onLeaveAlone={() => { setIsLeaveModalOpen(false); handleHangup({ endedByHost: false }); }}
+        onTransferAndLeave={(nextPeerId, nextPeerName) => {
+          setIsLeaveModalOpen(false);
+          transferSuperAdmin(nextPeerId, nextPeerName);
+          addToast(`👑 Super Admin transferido para ${nextPeerName}. Saindo da chamada...`, 'success');
+          window.setTimeout(() => handleHangup({ endedByHost: false }), 150);
+        }}
         onEndForAll={() => { setIsLeaveModalOpen(false); endMeetingForAll(); handleHangup({ endedByHost: true, hostName: userName }); }}
       />
 
@@ -224,6 +320,10 @@ export default function LiveMeetingRoom({
           spotlightPeer(pid, name);
           addToast(pid ? `⭐ ${name} foi colocado em destaque no palco!` : 'Participante devolvido à plateia.', pid ? 'success' : 'info');
         }}
+        waitingPeers={waitingPeers}
+        onAdmitWaitingPeer={(pid) => admitWaitingPeer(pid)}
+        onAdmitAllWaiting={() => admitAllWaiting()}
+        onRejectWaitingPeer={(pid) => rejectWaitingPeer(pid)}
       />
 
       <MeetRecordingSaveModal
@@ -256,8 +356,21 @@ export default function LiveMeetingRoom({
           triggerPanicRedirect(targetUrl, reason);
         }}
       />
+      <MeetLiveEngagementModal
+        isOpen={Boolean(isLiveEngagementModalOpen && isEffectiveAdmin)}
+        onClose={() => setIsLiveEngagementModalOpen(false)}
+        engagementConfig={engagementConfig}
+        liveActivePoll={liveActivePoll}
+        liveReleasedHandoutIds={liveReleasedHandoutIds}
+        liveStickyAnnouncement={liveStickyAnnouncement}
+        onLaunchPoll={(poll) => { launchLivePoll(poll); addToast('📊 Enquete lançada para todos na sala!', 'success'); }}
+        onClosePoll={() => { closeLivePoll(); addToast('Enquete encerrada.', 'info'); }}
+        onToggleHandout={(hid, rel) => { toggleLiveHandout(hid, rel); addToast(rel ? '📄 Material liberado para todos na sala!' : 'Material ocultado.', rel ? 'success' : 'info'); }}
+        onToggleSticky={(ann) => { toggleLiveStickyAnnouncement(ann); addToast(ann ? '📌 Anúncio fixado no topo do chat!' : 'Anúncio desafixado.', ann ? 'success' : 'info'); }}
+      />
       <MeetVideoInjectionModal
         isOpen={isVideoInjectionModalOpen}
+        slug={slug}
         onClose={() => setIsVideoInjectionModalOpen(false)}
         onStartVideo={({ videoUrl, title: vidTitle }) => {
           setIsVideoInjectionModalOpen(false);

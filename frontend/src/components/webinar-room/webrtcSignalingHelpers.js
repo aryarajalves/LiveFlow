@@ -25,8 +25,16 @@ export const mapChatHistoryItem = (m, myName) => ({
 
 export async function acquireCameraVideoTrack() {
   if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) return null;
+  const hdConstraints = {
+    width: { ideal: 1280 },
+    height: { ideal: 720 },
+    aspectRatio: { ideal: 16 / 9 },
+    frameRate: { ideal: 30, max: 30 },
+  };
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    const stream = await navigator.mediaDevices
+      .getUserMedia({ video: hdConstraints, audio: false })
+      .catch(() => navigator.mediaDevices.getUserMedia({ video: true, audio: false }));
     return stream.getVideoTracks()[0] || null;
   } catch {
     return null;

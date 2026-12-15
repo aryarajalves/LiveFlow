@@ -611,13 +611,14 @@ def test_docker_logs_endpoints():
     token = login_res.json()["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
 
-    # 1. Listar serviços disponíveis (apenas backend e frontend)
+    # 1. Listar serviços disponíveis (backend, worker e frontend)
     services_res = client.get("/api/v1/logs/services", headers=headers)
     assert services_res.status_code == 200
     services = services_res.json()
-    assert len(services) == 2
+    assert len(services) == 3
     service_ids = [s["id"] for s in services]
     assert "backend" in service_ids
+    assert "worker" in service_ids
     assert "frontend" in service_ids
     assert "db" not in service_ids
 

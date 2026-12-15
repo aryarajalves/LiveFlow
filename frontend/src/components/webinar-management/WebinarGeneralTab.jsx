@@ -178,6 +178,46 @@ export default function WebinarGeneralTab({
         </div>
       </div>
 
+      {isMeeting && (
+        <div className="form-row">
+          <div className="form-group full-width">
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: '10px',
+                padding: '12px 14px',
+                borderRadius: '10px',
+                border: '1px solid #cbd5e1',
+                background: '#f8fafc',
+                cursor: 'pointer',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={Boolean(formData.engagementConfig?.waiting_room_enabled)}
+                onChange={(e) =>
+                  handleChangeGeneral('engagementConfig', {
+                    ...(formData.engagementConfig || {}),
+                    waiting_room_enabled: e.target.checked,
+                  })
+                }
+                data-testid="checkbox-waiting-room-enabled"
+                style={{ marginTop: '2px', accentColor: '#4f46e5' }}
+              />
+              <div>
+                <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#0f172a' }}>
+                  Ativar Sala de Espera (aprovação manual de entrada)
+                </div>
+                <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
+                  Quando ativado, novos participantes ficam aguardando na sala de espera até um administrador liberar ou recusar a entrada.
+                </div>
+              </div>
+            </label>
+          </div>
+        </div>
+      )}
+
       {!isMeeting && (
         <div className="form-row three-cols">
           <div className="form-group">

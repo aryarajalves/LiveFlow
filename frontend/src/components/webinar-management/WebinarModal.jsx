@@ -290,10 +290,11 @@ export default function WebinarModal({ isOpen, initialData, onSave, onClose }) {
                 onChangePins={(nextPins) => setFormData((prev) => ({ ...prev, retentionPins: nextPins }))}
               />
             )}
-            {activeTab === 'engagement_replay' && !isMeeting && (
+            {activeTab === 'engagement_replay' && (
               <WebinarEngagementReplayTab
                 webinarId={formData.id}
                 slug={formData.slug}
+                isMeeting={isMeeting}
                 videoTranscript={formData.videoTranscript || []}
                 replayEnabled={formData.replayEnabled}
                 replayExpiresAt={formData.replayExpiresAt}
@@ -303,7 +304,7 @@ export default function WebinarModal({ isOpen, initialData, onSave, onClose }) {
                 onChangeEngagementConfig={(cfg) => setFormData((prev) => ({ ...prev, engagementConfig: cfg }))}
               />
             )}
-            {activeTab === 'webhooks' && !isMeeting && (
+            {activeTab === 'webhooks' && (
               <WebinarWebhooksTab
                 webinarId={formData.id}
                 webinarTitle={formData.title}
@@ -312,7 +313,7 @@ export default function WebinarModal({ isOpen, initialData, onSave, onClose }) {
                 onChangeWebhookConfig={(cfg) => setFormData((prev) => ({ ...prev, webhookConfig: cfg }))}
               />
             )}
-            {activeTab === 'pixels' && !isMeeting && (
+            {activeTab === 'pixels' && (
               <WebinarPixelsTab
                 trackingPixels={formData.engagementConfig?.tracking_pixels}
                 onChangeTrackingPixels={(nextPixels) =>

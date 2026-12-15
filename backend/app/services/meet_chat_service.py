@@ -136,6 +136,82 @@ def toggle_meet_chat_reaction(
         return False
 
 
+def edit_meet_chat_message(
+    db: Session,
+    slug: str,
+    message_uid: str,
+    new_text: str,
+    actor_name: str = "",
+    is_moderator: bool = False,
+) -> bool:
+    """Edita o texto de uma mensagem do chat do Meet (somente o próprio autor)."""
+    cleaned = str(new_text or "").strip()[:2000]
+    if not message_uid or not cleaned:
+        return False
+    try:
+        webinar = db.query(Webinar).filter(Webinar.slug == slug).first()
+        if not webinar:
+            return False
+        msg_obj = (
+            db.query(MeetChatMessage)
+            .filter(
+                MeetChatMessage.webinar_id == webinar.id,
+                MeetChatMessage.message_uid == str(message_uid),
+            )
+            .first()
+        )
+        if not msg_obj:
+            return False
+        if not is_moderator and actor_name and (msg_obj.author_name or "").strip() != actor_name.strip():
+            return False
+        msg_obj.text = cleaned
+        db.commit()
+        return True
+    except Exception as e:
+        db.rollback()
+        logger.error(f"[Meet Chat] Erro ao editar mensagem '{message_uid}' na sala '{slug}': {e}")
+        return False
+
+
+def delete_meet_chat_message(
+    db: Session,
+    slug: str,
+    message_uid: str,
+    actor_name: str = "",
+    is_moderator: bool = False,
+) -> bool:
+    """Exclui uma mensagem do chat do Meet (e suas respostas de thread) pelo autor ou moderador."""
+    if not message_uid:
+        return False
+    try:
+        webinar = db.query(Webinar).filter(Webinar.slug == slug).first()
+        if not webinar:
+            return False
+        msg_obj = (
+            db.query(MeetChatMessage)
+            .filter(
+                MeetChatMessage.webinar_id == webinar.id,
+                MeetChatMessage.message_uid == str(message_uid),
+            )
+            .first()
+        )
+        if not msg_obj:
+            return False
+        if not is_moderator and actor_name and (msg_obj.author_name or "").strip() != actor_name.strip():
+            return False
+        db.query(MeetChatMessage).filter(
+            MeetChatMessage.webinar_id == webinar.id,
+            MeetChatMessage.parent_uid == str(message_uid),
+        ).delete(synchronize_session=False)
+        db.delete(msg_obj)
+        db.commit()
+        return True
+    except Exception as e:
+        db.rollback()
+        logger.error(f"[Meet Chat] Erro ao excluir mensagem '{message_uid}' na sala '{slug}': {e}")
+        return False
+
+
 def get_meet_chat_history_by_slug(
     db: Session,
     slug: str,

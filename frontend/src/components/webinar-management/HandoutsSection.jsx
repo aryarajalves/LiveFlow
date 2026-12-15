@@ -16,6 +16,7 @@ function isSafeHandoutUrl(url) {
 const ACCEPTED_FILES = '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,.png,.jpg,.jpeg,.webp';
 
 export default function HandoutsSection({
+  isMeeting = false,
   handouts = [],
   reactionsEnabled = true,
   showReactionNames = true,
@@ -29,6 +30,7 @@ export default function HandoutsSection({
   const [handoutUrl, setHandoutUrl] = useState('');
   const [handoutMin, setHandoutMin] = useState('10');
   const [handoutSec, setHandoutSec] = useState('0');
+  const [releaseOnStart, setReleaseOnStart] = useState(true);
 
   const [uploadingHandout, setUploadingHandout] = useState(false);
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
@@ -103,8 +105,14 @@ export default function HandoutsSection({
       addToast('Informe o título e uma URL válida (ou suba um arquivo) para o material.', 'error');
       return;
     }
-    const offsetSeconds = Math.max(0, (parseInt(handoutMin, 10) || 0) * 60 + Math.min(59, parseInt(handoutSec, 10) || 0));
-    const newHandout = { id: `handout-${Date.now()}`, title, url, offset_seconds: offsetSeconds };
+    const offsetSeconds = isMeeting ? 0 : Math.max(0, (parseInt(handoutMin, 10) || 0) * 60 + Math.min(59, parseInt(handoutSec, 10) || 0));
+    const newHandout = {
+      id: `handout-${Date.now()}`,
+      title,
+      url,
+      offset_seconds: offsetSeconds,
+      ...(isMeeting ? { release_on_start: Boolean(releaseOnStart) } : {}),
+    };
     const next = [...handouts, newHandout].sort((a, b) => a.offset_seconds - b.offset_seconds);
     if (onChangeHandouts) onChangeHandouts(next);
     setHandoutTitle('');
@@ -148,7 +156,19 @@ export default function HandoutsSection({
         <strong style={{ fontSize: '14px', color: '#0f172a' }}>Materiais para Download (Handouts) & Reações</strong>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr) auto 120px auto', gap: '8px', alignItems: 'center' }}>
+      {isMeeting && (
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', color: '#334155', cursor: 'pointer' }}>
+          <input
+            type="checkbox"
+            checked={releaseOnStart}
+            onChange={(e) => setReleaseOnStart(e.target.checked)}
+            data-testid="checkbox-handout-release-on-start"
+          />
+          <span>Liberar automaticamente desde o início da call (desmarque para liberar manualmente com 1 clique ao vivo)</span>
+        </label>
+      )}
+
+      <div style={{ display: 'grid', gridTemplateColumns: isMeeting ? 'minmax(0, 1fr) minmax(0, 1fr) auto auto' : 'minmax(0, 1fr) minmax(0, 1fr) auto 120px auto', gap: '8px', alignItems: 'center' }}>
         <input
           type="text"
           className="text-input"
@@ -182,11 +202,13 @@ export default function HandoutsSection({
             data-testid="file-input-handout"
           />
         </label>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-          <input type="number" min="0" max="360" className="time-input" value={handoutMin} onChange={(e) => setHandoutMin(e.target.value)} data-testid="input-handout-min" />
-          <span>:</span>
-          <input type="number" min="0" max="59" className="time-input" value={handoutSec} onChange={(e) => setHandoutSec(e.target.value)} data-testid="input-handout-sec" />
-        </div>
+        {!isMeeting && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+            <input type="number" min="0" max="360" className="time-input" value={handoutMin} onChange={(e) => setHandoutMin(e.target.value)} data-testid="input-handout-min" />
+            <span>:</span>
+            <input type="number" min="0" max="59" className="time-input" value={handoutSec} onChange={(e) => setHandoutSec(e.target.value)} data-testid="input-handout-sec" />
+          </div>
+        )}
         <button
           type="button"
           onClick={handleAddHandout}

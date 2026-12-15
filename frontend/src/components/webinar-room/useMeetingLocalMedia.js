@@ -48,9 +48,17 @@ export default function useMeetingLocalMedia({ slug, addToast }) {
       googTypingNoiseDetection: true,
     };
 
+    const videoOptions = {
+      width: { ideal: 1280 },
+      height: { ideal: 720 },
+      aspectRatio: { ideal: 16 / 9 },
+      frameRate: { ideal: 30, max: 30 },
+    };
+
     if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
       navigator.mediaDevices
-        .getUserMedia({ video: true, audio: audioOptions })
+        .getUserMedia({ video: videoOptions, audio: audioOptions })
+        .catch(() => navigator.mediaDevices.getUserMedia({ video: true, audio: audioOptions }))
         .then((stream) => {
           if (isCancelled) { stream.getTracks().forEach((t) => t.stop()); return; }
           cameraStreamRef.current = stream;

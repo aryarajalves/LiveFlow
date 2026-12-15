@@ -148,4 +148,54 @@ describe('meetCanvasRecorder (Gravação Fiel do Palco + Áudio Mixado Contínuo
 
     stopComposer();
   });
+
+  it('deve focar automaticamente na tela compartilhada com câmera em PiP a 30 FPS sem reflow', () => {
+    const stage = document.createElement('div');
+    const screenTile = document.createElement('div');
+    screenTile.className = 'meet-participant-tile';
+    const screenVideo = document.createElement('video');
+    screenVideo.className = 'meet-tile-screenshare';
+    Object.defineProperty(screenVideo, 'readyState', { value: 4 });
+    Object.defineProperty(screenVideo, 'videoWidth', { value: 1920 });
+    Object.defineProperty(screenVideo, 'videoHeight', { value: 1080 });
+    const screenLabel = document.createElement('div');
+    screenLabel.className = 'meet-tile-label';
+    screenLabel.textContent = 'Tela de Aryaraj';
+    screenTile.appendChild(screenVideo);
+    screenTile.appendChild(screenLabel);
+
+    const camTile = document.createElement('div');
+    camTile.className = 'meet-participant-tile';
+    const camVideo = document.createElement('video');
+    camVideo.className = 'meet-tile-video';
+    Object.defineProperty(camVideo, 'readyState', { value: 4 });
+    Object.defineProperty(camVideo, 'videoWidth', { value: 1280 });
+    Object.defineProperty(camVideo, 'videoHeight', { value: 720 });
+    const camLabel = document.createElement('div');
+    camLabel.className = 'meet-tile-label';
+    camLabel.textContent = 'AdminAryaraj';
+    camTile.appendChild(camVideo);
+    camTile.appendChild(camLabel);
+
+    stage.appendChild(screenTile);
+    stage.appendChild(camTile);
+
+    const { stopComposer } = createMeetingStageRecordingStream({
+      stageElement: stage,
+      containerElement: stage,
+      cameraStream: null,
+      screenStream: null,
+      fallbackStream: null,
+      userName: 'Aryaraj',
+    });
+
+    expect(HTMLCanvasElement.prototype.getContext).toHaveBeenCalledWith('2d', { alpha: false, desynchronized: true });
+    expect(HTMLCanvasElement.prototype.captureStream).toHaveBeenCalledWith(30);
+    // Desenhou a tela compartilhada (palco principal) e a câmera (PiP)
+    expect(mockCtx.drawImage).toHaveBeenCalledTimes(2);
+    expect(mockCtx.fillText).toHaveBeenCalledWith('Tela de Aryaraj', expect.any(Number), expect.any(Number));
+    expect(mockCtx.fillText).toHaveBeenCalledWith('AdminAryaraj', expect.any(Number), expect.any(Number));
+
+    stopComposer();
+  });
 });

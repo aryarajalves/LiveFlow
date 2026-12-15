@@ -25,7 +25,12 @@ export default function WebinarModalTabs({
       ];
 
   const extraTabs = isMeeting
-    ? [{ key: 'chat_history', label: 'Histórico do Chat', icon: MessageSquare, testId: 'tab-chat-history-settings' }]
+    ? [
+        { key: 'engagement_replay', label: 'Engajamento & Replay', icon: Sparkles, testId: 'tab-engagement-replay-settings' },
+        { key: 'webhooks', label: 'Webhooks', icon: Webhook, testId: 'tab-webhooks-settings' },
+        { key: 'pixels', label: 'Pixels & Rastreamento', icon: Activity, testId: 'tab-pixels-settings' },
+        { key: 'chat_history', label: 'Histórico do Chat', icon: MessageSquare, testId: 'tab-chat-history-settings' },
+      ]
     : [
         { key: 'offer', label: 'Oferta & Pitch', icon: ShoppingBag, testId: 'tab-offer-settings' },
         { key: 'attendees', label: 'Inscritos / Leads', icon: Users, testId: 'tab-attendees-settings' },

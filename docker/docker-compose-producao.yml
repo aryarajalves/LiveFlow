@@ -15,9 +15,10 @@ services:
     # Configura a rede do serviço
     networks:
       - network_swarm_public
-    # Volume para fallback local temporário de backups caso B2 esteja offline
+    # Volume para fallback local temporário de backups caso B2 esteja offline e leitura de logs Docker
     volumes:
       - liveflow_backups_local:/app/backups_local
+      - /var/run/docker.sock:/var/run/docker.sock:ro
     # Todas as variáveis de ambiente do Backend
     environment:
       # Identificação e prefixo da API

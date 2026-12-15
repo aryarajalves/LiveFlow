@@ -31,6 +31,12 @@ export default function useLiveMeetingWebRTC({
   const [remotePeers, setRemotePeers] = useState([]);
   const [spotlightPeerId, setSpotlightPeerId] = useState(null);
   const [injectedVideo, setInjectedVideo] = useState(null);
+  const [waitingRoomStatus, setWaitingRoomStatus] = useState('none');
+  const [waitingRoomEnabled, setWaitingRoomEnabled] = useState(false);
+  const [waitingPeers, setWaitingPeers] = useState([]);
+  const [liveActivePoll, setLiveActivePoll] = useState(null);
+  const [liveReleasedHandoutIds, setLiveReleasedHandoutIds] = useState([]);
+  const [liveStickyAnnouncement, setLiveStickyAnnouncement] = useState(null);
   const [chatMessages, setChatMessages] = useState([]);
   const [adminChatMessages, setAdminChatMessages] = useState([]);
   const [isConnected, setIsConnected] = useState(false);
@@ -122,7 +128,66 @@ export default function useLiveMeetingWebRTC({
         const data = JSON.parse(event.data);
         if (!data || !data.type) return;
 
+        if (data.type === 'waiting_room_pending') {
+          setWaitingRoomStatus('waiting');
+          return;
+        }
+
+        if (data.type === 'waiting_room_rejected') {
+          endedByHostRef.current = true;
+          setWaitingRoomStatus('rejected');
+          return;
+        }
+
+        if (data.type === 'waiting_peer_joined' && data.peer) {
+          setWaitingPeers((prev) => [...prev.filter((p) => p.peer_id !== data.peer.peer_id), data.peer]);
+          if (onConnectionError) onConnectionError(`⏳ ${data.peer.user_name || 'Participante'} está aguardando na sala de espera.`);
+          return;
+        }
+
+        if (data.type === 'waiting_peer_removed' && data.peer_id) {
+          setWaitingPeers((prev) => prev.filter((p) => p.peer_id !== data.peer_id));
+          return;
+        }
+
+        if (data.type === 'waiting_room_toggled') {
+          setWaitingRoomEnabled(Boolean(data.enabled));
+          return;
+        }
+
+        if (data.type === 'live_poll_updated') {
+          setLiveActivePoll(data.poll || null);
+          return;
+        }
+
+        if (data.type === 'live_handouts_updated') {
+          setLiveReleasedHandoutIds(Array.isArray(data.released_ids) ? data.released_ids : []);
+          return;
+        }
+
+        if (data.type === 'live_sticky_updated') {
+          setLiveStickyAnnouncement(data.announcement || null);
+          return;
+        }
+
+        if (data.type === 'chat_message_edited' && data.message_id) {
+          const updater = (prev) => prev.map((m) => (m.id === data.message_id ? { ...m, text: data.text, edited: true } : m));
+          if (data.is_admin_channel) setAdminChatMessages(updater);
+          else setChatMessages(updater);
+          return;
+        }
+
+        if (data.type === 'chat_message_deleted' && data.message_id) {
+          const updater = (prev) => prev.filter((m) => m.id !== data.message_id && m.parentId !== data.message_id);
+          if (data.is_admin_channel) setAdminChatMessages(updater);
+          else setChatMessages(updater);
+          return;
+        }
+
         if (data.type === 'room_peers') {
+          setWaitingRoomStatus('none');
+          if (data.waiting_room_enabled !== undefined) setWaitingRoomEnabled(Boolean(data.waiting_room_enabled));
+          if (Array.isArray(data.waiting_peers)) setWaitingPeers(data.waiting_peers);
           const peers = data.peers || [];
           const isFirst = data.is_super_admin !== undefined ? Boolean(data.is_super_admin) : peers.length === 0;
           const resolvedSuperAdmin = Boolean(initialIsAdmin || isFirst);
@@ -318,6 +383,59 @@ export default function useLiveMeetingWebRTC({
     };
   }, [slug, peerId, getOrCreatePeerConnection, sendOfferSafe, handleOfferMessage, handleAnswerMessage, handleIceCandidateMessage, closePeerConnection, closeAllPeerConnections, peerConnectionsRef]);
 
+  const admitWaitingPeer = (targetPeerId) => {
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: 'admit_waiting_peer', target_peer: targetPeerId }));
+    }
+  };
+
+  const admitAllWaiting = () => {
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: 'admit_all_waiting' }));
+    }
+  };
+
+  const rejectWaitingPeer = (targetPeerId) => {
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: 'reject_waiting_peer', target_peer: targetPeerId }));
+    }
+  };
+
+  const toggleWaitingRoom = (enabled) => {
+    setWaitingRoomEnabled(Boolean(enabled));
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: 'toggle_waiting_room', enabled: Boolean(enabled) }));
+    }
+  };
+
+  const launchLivePoll = (poll) => {
+    setLiveActivePoll(poll);
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: 'live_poll_launch', poll }));
+    }
+  };
+
+  const closeLivePoll = () => {
+    setLiveActivePoll(null);
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: 'live_poll_close' }));
+    }
+  };
+
+  const toggleLiveHandout = (handoutId, released) => {
+    setLiveReleasedHandoutIds((prev) => (released ? [...new Set([...prev, handoutId])] : prev.filter((id) => id !== handoutId)));
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: 'live_handout_toggle', handout_id: handoutId, released: Boolean(released) }));
+    }
+  };
+
+  const toggleLiveStickyAnnouncement = (announcement) => {
+    setLiveStickyAnnouncement(announcement || null);
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: 'live_sticky_toggle', announcement: announcement || null }));
+    }
+  };
+
   const canShareScreen = Boolean(initialIsAdmin || isLocalSuperAdmin || isLocalAdmin || canLocalShareScreen);
   return {
     peerId,
@@ -334,6 +452,20 @@ export default function useLiveMeetingWebRTC({
     roomStartedAt,
     spotlightPeerId,
     injectedVideo,
+    waitingRoomStatus,
+    waitingRoomEnabled,
+    waitingPeers,
+    liveActivePoll,
+    liveReleasedHandoutIds,
+    liveStickyAnnouncement,
+    admitWaitingPeer,
+    admitAllWaiting,
+    rejectWaitingPeer,
+    toggleWaitingRoom,
+    launchLivePoll,
+    closeLivePoll,
+    toggleLiveHandout,
+    toggleLiveStickyAnnouncement,
     syncScreenShareTrack,
     ...actions,
   };

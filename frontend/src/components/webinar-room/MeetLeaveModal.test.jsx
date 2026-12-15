@@ -49,4 +49,32 @@ describe('MeetLeaveModal - Opções de Saída do Super Admin', () => {
     fireEvent.click(screen.getByTestId('btn-cancel-leave-modal'));
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
+
+  it('deve permitir escolher um Admin para passar o Super Admin antes de sair', () => {
+    const onTransferAndLeave = vi.fn();
+    const peers = [
+      { id: 'p-1', name: 'Convidado Comum', isAdmin: false },
+      { id: 'p-2', name: 'Carlos Admin', isAdmin: true },
+      { id: 'p-3', name: 'Ana Admin', isAdmin: true },
+    ];
+
+    render(
+      <MeetLeaveModal
+        isOpen={true}
+        remotePeersCount={3}
+        remotePeers={peers}
+        onCancel={vi.fn()}
+        onLeaveAlone={vi.fn()}
+        onTransferAndLeave={onTransferAndLeave}
+        onEndForAll={vi.fn()}
+      />
+    );
+
+    const select = screen.getByTestId('select-next-superadmin');
+    expect(select).toHaveValue('p-2');
+    fireEvent.change(select, { target: { value: 'p-3' } });
+    fireEvent.click(screen.getByTestId('btn-transfer-and-leave'));
+
+    expect(onTransferAndLeave).toHaveBeenCalledWith('p-3', 'Ana Admin');
+  });
 });
