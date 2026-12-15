@@ -7,7 +7,7 @@ services:
   # =========================================================================
   backend:
     # Imagem Docker publicada do backend (ajuste para o seu registry/tag)
-    image: aryalvesfernandes/hotwebinar:backend-1.0.0
+    image: aryalvesfernandes/hotwebinar:backend-1.0.1
     # Configura o Hostname para persistência e identificação no Swarm
     hostname: "{{.Service.Name}}.{{.Task.Slot}}"
     # Comando de produção (sem --reload)
@@ -106,7 +106,7 @@ services:
   # =========================================================================
   frontend:
     # Imagem Docker publicada do frontend (ajuste para o seu registry/tag)
-    image: aryalvesfernandes/hotwebinar:frontend-1.0.0
+    image: aryalvesfernandes/hotwebinar:frontend-1.0.1
     # Configura o Hostname para identificação no Swarm
     hostname: "{{.Service.Name}}.{{.Task.Slot}}"
     # Configura a rede do serviço
