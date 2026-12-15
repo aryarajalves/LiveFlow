@@ -152,3 +152,54 @@ def test_websocket_panic_redirect_only_moderator():
             assert evt_host["type"] == "panic_redirect"
             assert evt_guest["type"] == "panic_redirect"
             assert evt_guest["target_url"] == "/live?slug=sala-panico-ws-reserva-1234"
+
+
+def test_handout_upload_security_and_download():
+    from unittest.mock import patch
+
+    # 1. Exige autenticação
+    res_unauth = client.post(
+        "/api/v1/webinars/handouts/upload",
+        files={"file": ("guia.pdf", b"%PDF-1.4\n1 0 obj", "application/pdf")},
+    )
+    assert res_unauth.status_code == 401
+
+    headers = _create_producer_headers()
+
+    # 2. Bloqueia .svg e .html (XSS)
+    res_svg = client.post(
+        "/api/v1/webinars/handouts/upload",
+        headers=headers,
+        files={"file": ("evil.svg", b"<svg onload=alert(1)>", "image/svg+xml")},
+    )
+    assert res_svg.status_code == 400
+
+    # 3. Bloqueia PDF falso (magic bytes inválidos)
+    res_fake_pdf = client.post(
+        "/api/v1/webinars/handouts/upload",
+        headers=headers,
+        files={"file": ("falso.pdf", b"<html>not a pdf</html>", "application/pdf")},
+    )
+    assert res_fake_pdf.status_code == 400
+
+    # 4. Aceita PDF válido no fallback local (UUID) e permite download seguro
+    with patch("app.api.v1.endpoints.webinars_uploads.is_b2_configured", return_value=False):
+        res_ok = client.post(
+            "/api/v1/webinars/handouts/upload",
+            headers=headers,
+            files={"file": ("../../Checklist_Aula.pdf", b"%PDF-1.4\nconteudo", "application/pdf")},
+        )
+    assert res_ok.status_code == 200
+    body = res_ok.json()
+    assert body["storage"] == "local"
+    assert body["public_url"].startswith("/api/v1/webinars/public/handouts/")
+    assert "Checklist_Aula" not in body["public_url"]  # UUID no disco, nunca filename original
+
+    res_dl = client.get(body["public_url"])
+    assert res_dl.status_code == 200
+    assert res_dl.headers.get("x-content-type-options") == "nosniff"
+    assert res_dl.content.startswith(b"%PDF-1.4")
+
+    # 5. Path traversal bloqueado
+    res_trav = client.get("/api/v1/webinars/public/handouts/..%2Fmain.py")
+    assert res_trav.status_code == 404

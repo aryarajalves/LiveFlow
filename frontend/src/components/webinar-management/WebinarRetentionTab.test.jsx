@@ -15,6 +15,7 @@ describe('WebinarRetentionTab (Retenção, Pinos e Leads sem Clique)', () => {
       json: async () => ({
         period: 'all',
         total_duration: 1800,
+        offer_trigger_seconds: 600,
         summary: {
           total_leads: 10,
           offer_reached_count: 6,
@@ -31,7 +32,7 @@ describe('WebinarRetentionTab (Retenção, Pinos e Leads sem Clique)', () => {
         ],
         leads: {
           items: [
-            { id: 1, name: 'Maria Clara', phone: '11999990000', watch_time_seconds: 750, clicked_offer: false },
+            { id: 1, name: 'Maria Clara', phone: '+55 11999990000', watch_time_seconds: 750, clicked_offer: false, clicked_support_whatsapp: true, access_count: 3 },
           ],
           total: 1,
           page: 1,
@@ -42,19 +43,42 @@ describe('WebinarRetentionTab (Retenção, Pinos e Leads sem Clique)', () => {
     global.fetch = fetchMock;
     const onChangePins = vi.fn();
 
-    render(<WebinarRetentionTab webinarId={40} pins={[]} onChangePins={onChangePins} />);
+    render(<WebinarRetentionTab webinarId={40} pins={[]} videoDurationSec={875} onChangePins={onChangePins} />);
 
     expect(await screen.findByTestId('retention-chart-svg-wrapper')).toBeInTheDocument();
+    expect(screen.getByTestId('retention-chart-offer-marker')).toHaveTextContent('Oferta (10:00)');
     expect(screen.getByTestId('retention-total-leads')).toHaveTextContent('10');
     expect(screen.getByTestId('retention-offer-not-clicked')).toHaveTextContent('4');
     expect(screen.getByText('Maria Clara')).toBeInTheDocument();
+    expect(screen.getByTestId('retention-lead-phone-1')).toHaveTextContent('+5511999990000');
+    expect(screen.getByTestId('retention-lead-accesses-1')).toHaveTextContent('3 acessos');
 
-    // Filtrar por Hoje e por Não clicaram no link
+    // Filtrar por Hoje e pelo dropdown (Não clicaram no link e Clicaram no WhatsApp)
     fireEvent.click(screen.getByTestId('retention-period-today'));
-    fireEvent.click(screen.getByTestId('filter-leads-not-clicked'));
+    fireEvent.change(screen.getByTestId('select-retention-lead-filter'), { target: { value: 'not_clicked' } });
     await waitFor(() => {
       expect(fetchMock).toHaveBeenLastCalledWith(
         expect.stringContaining('period=today&offer_filter=not_clicked'),
+        expect.any(Object)
+      );
+      expect(fetchMock).toHaveBeenLastCalledWith(
+        expect.stringContaining('duration_seconds=875'),
+        expect.any(Object)
+      );
+    });
+
+    fireEvent.change(screen.getByTestId('select-retention-lead-filter'), { target: { value: 'clicked_whatsapp' } });
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenLastCalledWith(
+        expect.stringContaining('offer_filter=clicked_whatsapp'),
+        expect.any(Object)
+      );
+    });
+
+    fireEvent.change(screen.getByTestId('select-retention-sort-order'), { target: { value: 'asc' } });
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenLastCalledWith(
+        expect.stringContaining('sort_order=asc'),
         expect.any(Object)
       );
     });

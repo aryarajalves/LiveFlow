@@ -301,4 +301,26 @@ describe('MeetStageGrid - Maximizar Tela Compartilhada', () => {
     const uniqueBackgrounds = new Set(Array.from(avatars).map((el) => el.style.background).filter(Boolean));
     expect(uniqueBackgrounds.size).toBeGreaterThan(1);
   });
+
+  it('destaca no palco principal o participante em spotlight e exibe botão Devolver à plateia para moderadores', () => {
+    const onClearSpotlight = vi.fn();
+    render(
+      <MeetStageGrid
+        {...baseProps}
+        canModerate={true}
+        remotePeers={[
+          { id: 'peer-1', name: 'João', cameraOn: true, micOn: false },
+          { id: 'peer-2', name: 'Helena', cameraOn: true, micOn: true },
+        ]}
+        spotlightPeerId="peer-2"
+        onClearSpotlight={onClearSpotlight}
+      />
+    );
+
+    expect(screen.getByTestId('spotlight-active-banner')).toHaveTextContent('Helena');
+    expect(screen.getByTestId('meet-peer-peer-2').className).toContain('is-maximized');
+
+    fireEvent.click(screen.getByTestId('btn-clear-spotlight'));
+    expect(onClearSpotlight).toHaveBeenCalledTimes(1);
+  });
 });

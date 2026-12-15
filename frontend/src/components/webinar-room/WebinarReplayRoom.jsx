@@ -86,6 +86,8 @@ export default function WebinarReplayRoom({ slug }) {
         countdownLabel: replayData.offer.countdown_label,
         hideWhenExpired: Boolean(replayData.offer.hide_when_expired),
         initialSpots: replayData.offer.initial_spots,
+        minSpots: replayData.offer.min_spots ?? 2,
+        spotsSchedule: replayData.offer.spots_schedule || [],
         supportWhatsappNumber: replayData.offer.support_whatsapp_number || '',
         supportWhatsappMessage: replayData.offer.support_whatsapp_message || '',
       }

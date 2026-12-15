@@ -38,6 +38,8 @@ from app.services.webinar_service import (
     get_grouped_attendees_paginated,
 )
 from app.services.livekit_service import is_livekit_configured, create_livekit_token
+from app.services.webhook_service import dispatch_webhook_event, normalize_webhook_config
+from app.services.session_access_service import check_attendee_reentry, check_webinar_schedule_access
 from app.api.v1.endpoints.webinars_ai import router as webinars_ai_router
 from app.api.v1.endpoints.webinars_chat import router as webinars_chat_router
 from app.api.v1.endpoints.webinars_retention import router as webinars_retention_router
@@ -111,6 +113,7 @@ def create_webinar(
         replay_enabled=bool(payload.replay_enabled),
         replay_expires_at=payload.replay_expires_at,
         engagement_config=payload.engagement_config,
+        webhook_config=normalize_webhook_config(payload.webhook_config) if payload.webhook_config is not None else None,
         status=payload.status,
     )
     db.add(webinar)
@@ -143,6 +146,8 @@ def create_webinar(
             countdown_label=payload.offer.countdown_label or "Bônus especial expira em",
             hide_when_expired=bool(payload.offer.hide_when_expired),
             initial_spots=payload.offer.initial_spots,
+            min_spots=payload.offer.min_spots,
+            spots_schedule=payload.offer.spots_schedule,
             support_whatsapp_number=payload.offer.support_whatsapp_number,
             support_whatsapp_message=payload.offer.support_whatsapp_message,
         )
@@ -197,6 +202,9 @@ def update_webinar(
         val = getattr(payload, field, None)
         if val is not None:
             setattr(webinar, field, val)
+    if payload.webhook_config is not None:
+        webinar.webhook_config = normalize_webhook_config(payload.webhook_config)
+        flag_modified(webinar, "webhook_config")
     if payload.retention_pins is not None:
         flag_modified(webinar, "retention_pins")
 
@@ -228,6 +236,8 @@ def update_webinar(
             countdown_label=payload.offer.countdown_label or "Bônus especial expira em",
             hide_when_expired=bool(payload.offer.hide_when_expired),
             initial_spots=payload.offer.initial_spots,
+            min_spots=payload.offer.min_spots,
+            spots_schedule=payload.offer.spots_schedule,
             support_whatsapp_number=payload.offer.support_whatsapp_number,
             support_whatsapp_message=payload.offer.support_whatsapp_message,
         ))
@@ -663,6 +673,14 @@ def register_webinar_attendee(
     if webinar.status != "active":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="As inscrições para esta transmissão estão encerradas.")
 
+    sched_ok, sched_msg = check_webinar_schedule_access(webinar)
+    if not sched_ok:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=sched_msg)
+
+    reentry_ok, reentry_msg = check_attendee_reentry(db, webinar, payload.email, payload.phone)
+    if not reentry_ok:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=reentry_msg)
+
     attendee = WebinarAttendee(
         webinar_id=webinar.id,
         name=payload.name.strip(),
@@ -676,6 +694,7 @@ def register_webinar_attendee(
     db.add(attendee)
     db.commit()
     db.refresh(attendee)
+    dispatch_webhook_event(db, webinar, attendee, "lead_registered")
     attendee.meet_url = webinar.meet_url if (getattr(webinar, 'transmission_type', 'recorded') == 'google_meet' or webinar.meet_url) else None
     logger.info(f"Novo lead inscrito no webinar '{webinar.title}': {attendee.name} ({attendee.phone})")
     return attendee
@@ -895,6 +914,38 @@ async def live_meeting_signaling_ws(
                                 "type": "panic_redirect",
                                 "target_url": raw_target[:500],
                                 "reason": str(data.get("reason") or "Redirecionamento de emergência pelo apresentador.")[:240],
+                                "triggered_by": user_name,
+                            },
+                        )
+                continue
+            if msg_type == "spotlight_peer":
+                if meeting_signaling.is_peer_moderator(slug, peer_id):
+                    raw_target = data.get("target_peer")
+                    target_pid = str(raw_target).strip()[:80] if raw_target else None
+                    target_name = str(data.get("target_name") or "").strip()[:120]
+                    await meeting_signaling.broadcast(
+                        slug,
+                        {
+                            "type": "spotlight_peer",
+                            "target_peer": target_pid,
+                            "target_name": target_name,
+                            "triggered_by": user_name,
+                        },
+                    )
+                continue
+            if msg_type == "video_injection":
+                if meeting_signaling.is_peer_moderator(slug, peer_id):
+                    action = "stop" if data.get("action") == "stop" else "play"
+                    raw_video = str(data.get("video_url") or "").strip()
+                    if action == "stop" or raw_video.startswith("https://") or raw_video.startswith("http://"):
+                        await meeting_signaling.broadcast(
+                            slug,
+                            {
+                                "type": "video_injection",
+                                "action": action,
+                                "video_url": raw_video[:1000] if action == "play" else "",
+                                "title": str(data.get("title") or "Vídeo em Transmissão")[:120],
+                                "started_at_ms": int(time.time() * 1000),
                                 "triggered_by": user_name,
                             },
                         )

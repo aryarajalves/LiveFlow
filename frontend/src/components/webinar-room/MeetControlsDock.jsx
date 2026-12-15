@@ -16,6 +16,7 @@ import {
   MoreVertical,
   UserCog,
   AlertTriangle,
+  Film,
 } from 'lucide-react';
 import MeetReactionsPicker from './MeetReactionsPicker';
 
@@ -41,6 +42,7 @@ export default function MeetControlsDock({
   onOpenParticipantsModal,
   onOpenProfileModal,
   onOpenPanicModal,
+  onOpenVideoInjectionModal,
   isChatOpen,
   onToggleChat,
   onSendReaction,
@@ -261,6 +263,23 @@ export default function MeetControlsDock({
               >
                 <UserCog size={16} />
                 <span>Minhas Informações</span>
+              </button>
+            )}
+
+            {/* Injetar Vídeo Gravado na Live (Apenas Moderadores) */}
+            {canViewParticipants && onOpenVideoInjectionModal && (
+              <button
+                type="button"
+                className="meet-dock-btn is-noise-off"
+                onClick={() => {
+                  onOpenVideoInjectionModal();
+                  setMoreMenuOpen(false);
+                }}
+                data-testid="btn-open-video-injection"
+                style={{ width: '100%', justifyContent: 'flex-start', borderRadius: '10px', height: '40px' }}
+              >
+                <Film size={16} />
+                <span>Injetar Vídeo Gravado</span>
               </button>
             )}
 

@@ -14,6 +14,8 @@ import MeetRecordingBanner from './MeetRecordingBanner';
 import MeetRecordingSaveModal from './MeetRecordingSaveModal';
 import MeetProfileModal from './MeetProfileModal';
 import MeetPanicModal from './MeetPanicModal';
+import MeetVideoInjectionModal from './MeetVideoInjectionModal';
+import MeetInjectedVideoOverlay from './MeetInjectedVideoOverlay';
 import './live-meeting-room.css';
 import './meet-google-theme.css';
 
@@ -42,6 +44,7 @@ export default function LiveMeetingRoom({
   const [isLeaveModalOpen, setIsLeaveModalOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [isPanicModalOpen, setIsPanicModalOpen] = useState(false);
+  const [isVideoInjectionModalOpen, setIsVideoInjectionModalOpen] = useState(false);
   const [displayUserName, setDisplayUserName] = useState(userName);
   const [sfuActive, setSfuActive] = useState(false);
   const [localAvatarUrl, setLocalAvatarUrl] = useState(() => {
@@ -57,8 +60,8 @@ export default function LiveMeetingRoom({
   };
 
   const {
-    peerId, remotePeers, chatMessages, adminChatMessages, isConnected, isReconnecting, isLocalHandRaised, isLocalSuperAdmin, isLocalAdmin, canShareScreen, localPhone, roomStartedAt,
-    sendChatMessage, sendAdminChatMessage, reactToChatMessage, sendMediaState, updateLocalProfile, syncScreenShareTrack, toggleLocalHandRaised, promotePeerToAdmin, transferSuperAdmin, setPeerScreenSharePermission, endMeetingForAll, muteRemotePeer, requestUnmuteRemotePeer, lowerPeerHand, sendMeetReaction, triggerPanicRedirect,
+    peerId, remotePeers, chatMessages, adminChatMessages, isConnected, isReconnecting, isLocalHandRaised, isLocalSuperAdmin, isLocalAdmin, canShareScreen, localPhone, roomStartedAt, spotlightPeerId, injectedVideo,
+    sendChatMessage, sendAdminChatMessage, reactToChatMessage, sendMediaState, updateLocalProfile, syncScreenShareTrack, toggleLocalHandRaised, promotePeerToAdmin, transferSuperAdmin, setPeerScreenSharePermission, endMeetingForAll, muteRemotePeer, requestUnmuteRemotePeer, lowerPeerHand, sendMeetReaction, triggerPanicRedirect, spotlightPeer, injectVideoToRoom, stopInjectedVideo,
   } = useLiveMeetingWebRTC({
     slug, userName: displayUserName, leadId, userPhone, localAvatarUrl, localStream: media.localStream,
     initialIsAdmin: Boolean(isSuperAdmin), disableP2PMedia: sfuActive,
@@ -83,6 +86,18 @@ export default function LiveMeetingRoom({
       media.stopAllMediaTracks();
       if (targetUrl && (targetUrl.startsWith('/live') || /^https?:\/\//i.test(targetUrl))) {
         window.location.assign(targetUrl);
+      }
+    },
+    onSpotlightChanged: ({ targetPeerId, targetName, isMe, triggeredBy }) => {
+      if (targetPeerId) {
+        if (isMe) {
+          media.setMicOn(true);
+          addToast(`⭐ Você foi colocado no palco por ${triggeredBy}! Seu microfone foi liberado.`, 'success');
+        } else {
+          addToast(`⭐ ${targetName || 'Um participante'} entrou em destaque no palco.`, 'info');
+        }
+      } else {
+        addToast(`Destaque no palco encerrado por ${triggeredBy}.`, 'info');
       }
     },
   });
@@ -139,6 +154,12 @@ export default function LiveMeetingRoom({
         onToggleChat={onToggleChat} onToggleFullscreen={handleToggleFullscreen}
       />
 
+      <MeetInjectedVideoOverlay
+        injectedVideo={injectedVideo}
+        canModerate={isEffectiveAdmin}
+        onStop={stopInjectedVideo}
+      />
+
       <MeetStageGrid
         isSharingScreen={media.isSharingScreen} canShareScreen={effectiveCanShareScreen}
         onToggleScreenShare={() => media.handleToggleScreenShare(effectiveCanShareScreen)}
@@ -149,6 +170,7 @@ export default function LiveMeetingRoom({
         backgroundBlurOn={media.backgroundBlurOn} onBlurStreamChange={media.handleBlurStreamChange} canModerate={isEffectiveAdmin} remotePeers={mergedRemotePeers}
         onMuteRemotePeer={muteRemotePeer} onRequestUnmutePeer={requestUnmuteRemotePeer} onLowerHand={lowerPeerHand}
         tileReactions={tileReactions} speakingPeers={livekitSpeakingPeers}
+        spotlightPeerId={spotlightPeerId} onClearSpotlight={() => spotlightPeer(null, '')}
       />
 
       <MeetRecordingBanner
@@ -169,6 +191,7 @@ export default function LiveMeetingRoom({
         hasRaisedHandsAnywhere={hasRaisedHandsAnywhere} totalParticipants={totalParticipants} canViewParticipants={isEffectiveAdmin}
         onOpenParticipantsModal={() => setIsParticipantsModalOpen(true)} onOpenProfileModal={() => setIsProfileModalOpen(true)}
         onOpenPanicModal={() => setIsPanicModalOpen(true)}
+        onOpenVideoInjectionModal={() => setIsVideoInjectionModalOpen(true)}
         isChatOpen={isChatOpen} onToggleChat={onToggleChat}
         onSendReaction={(emoji) => { pushReaction(peerId, emoji); sendMeetReaction(emoji); }}
         onLeave={() => (isLocalSuperAdmin ? setIsLeaveModalOpen(true) : handleHangup())}
@@ -196,6 +219,11 @@ export default function LiveMeetingRoom({
           addToast(`👑 Você transferiu o Super Admin para ${peerName} e continua como Admin da Live.`, 'success');
         }}
         onMutePeer={muteRemotePeer} onRequestUnmutePeer={requestUnmuteRemotePeer} onLowerHand={lowerPeerHand}
+        spotlightPeerId={spotlightPeerId}
+        onSpotlightPeer={(pid, name) => {
+          spotlightPeer(pid, name);
+          addToast(pid ? `⭐ ${name} foi colocado em destaque no palco!` : 'Participante devolvido à plateia.', pid ? 'success' : 'info');
+        }}
       />
 
       <MeetRecordingSaveModal
@@ -226,6 +254,15 @@ export default function LiveMeetingRoom({
         onTriggerPanic={({ targetUrl, reason }) => {
           setIsPanicModalOpen(false);
           triggerPanicRedirect(targetUrl, reason);
+        }}
+      />
+      <MeetVideoInjectionModal
+        isOpen={isVideoInjectionModalOpen}
+        onClose={() => setIsVideoInjectionModalOpen(false)}
+        onStartVideo={({ videoUrl, title: vidTitle }) => {
+          setIsVideoInjectionModalOpen(false);
+          injectVideoToRoom(videoUrl, vidTitle);
+          addToast(`🎬 Vídeo "${vidTitle}" iniciado para todos na sala!`, 'success');
         }}
       />
     </div>

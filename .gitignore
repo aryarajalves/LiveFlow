@@ -34,6 +34,8 @@ zapvoice.db
 app.db
 backend/app.db
 backend/backups_local/
+backend/uploads_handouts/
+backend/app/uploads_handouts/
 backups_local/
 
 # Logs e Relatórios

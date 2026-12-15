@@ -1,6 +1,11 @@
 import React from 'react';
 
-export default function RetentionChartSvg({ curvePoints = [], pins = [], totalDuration = 2700 }) {
+function formatMmSs(seconds) {
+  const s = Math.max(0, Math.floor(Number(seconds || 0)));
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+
+export default function RetentionChartSvg({ curvePoints = [], pins = [], totalDuration = 2700, offerTriggerSeconds = null }) {
   if (!Array.isArray(curvePoints) || curvePoints.length === 0) {
     return (
       <div style={{ padding: '24px', textAlign: 'center', color: '#64748b', fontSize: '13px', background: '#f8fafc', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
@@ -10,14 +15,18 @@ export default function RetentionChartSvg({ curvePoints = [], pins = [], totalDu
   }
 
   const width = 640;
-  const height = 190;
+  const height = 204;
   const padL = 38;
   const padR = 16;
-  const padT = 18;
+  const padT = 28;
   const padB = 28;
   const innerW = width - padL - padR;
   const innerH = height - padT - padB;
   const maxDur = Math.max(60, Number(totalDuration || 2700));
+  const hasOfferMarker = offerTriggerSeconds !== null && offerTriggerSeconds !== undefined && Number.isFinite(Number(offerTriggerSeconds)) && Number(offerTriggerSeconds) >= 0;
+  const offerRatio = hasOfferMarker ? Math.min(1, Math.max(0, Number(offerTriggerSeconds) / maxDur)) : 0;
+  const offerX = padL + offerRatio * innerW;
+  const offerBadgeX = Math.min(width - padR - 46, Math.max(padL + 46, offerX));
 
   const coords = curvePoints.map((pt, idx) => {
     const xRatio = curvePoints.length > 1 ? idx / (curvePoints.length - 1) : 0;
@@ -64,6 +73,17 @@ export default function RetentionChartSvg({ curvePoints = [], pins = [], totalDu
             </g>
           );
         })}
+
+        {hasOfferMarker && (
+          <g data-testid="retention-chart-offer-marker">
+            <line x1={offerX} y1={padT} x2={offerX} y2={padT + innerH} stroke="#10b981" strokeWidth="2" strokeDasharray="5 3" />
+            <circle cx={offerX} cy={padT} r="4" fill="#10b981" stroke="#ffffff" strokeWidth="1.5" />
+            <rect x={offerBadgeX - 44} y={4} width={88} height={18} rx={9} fill="#ecfdf5" stroke="#10b981" strokeWidth="1" />
+            <text x={offerBadgeX} y={16} textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#047857">
+              Oferta ({formatMmSs(offerTriggerSeconds)})
+            </text>
+          </g>
+        )}
 
         {coords.filter((_, i) => i % 3 === 0 || i === coords.length - 1).map((c) => (
           <text key={c.offset_seconds} x={c.x} y={height - 8} textAnchor="middle" fontSize="10" fill="#64748b">

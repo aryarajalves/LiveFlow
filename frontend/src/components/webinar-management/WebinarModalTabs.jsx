@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Settings, FileText, MessageSquare, ShoppingBag, Users, Video, BarChart3, ChevronDown, Sparkles } from 'lucide-react';
+import { Settings, FileText, MessageSquare, ShoppingBag, Users, Video, BarChart3, ChevronDown, Sparkles, Webhook, Activity } from 'lucide-react';
 
 export default function WebinarModalTabs({
   activeTab,
@@ -30,6 +30,8 @@ export default function WebinarModalTabs({
         { key: 'offer', label: 'Oferta & Pitch', icon: ShoppingBag, testId: 'tab-offer-settings' },
         { key: 'attendees', label: 'Inscritos / Leads', icon: Users, testId: 'tab-attendees-settings' },
         { key: 'engagement_replay', label: 'Engajamento & Replay', icon: Sparkles, testId: 'tab-engagement-replay-settings' },
+        { key: 'webhooks', label: 'Webhooks', icon: Webhook, testId: 'tab-webhooks-settings' },
+        { key: 'pixels', label: 'Pixels & Rastreamento', icon: Activity, testId: 'tab-pixels-settings' },
         ...(isEditing
           ? [
               { key: 'chat_history', label: 'Mensagens Reais', icon: MessageSquare, testId: 'tab-chat-history-settings' },

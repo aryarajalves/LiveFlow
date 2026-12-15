@@ -7,7 +7,7 @@ import math
 from typing import Any, Dict, List, Optional
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func
+from sqlalchemy import String, case, func
 from sqlalchemy.orm import Session
 
 from app.models.webinar import Webinar, WebinarAttendee
@@ -54,17 +54,40 @@ def _normalize_pins(webinar: Webinar, total_duration: int, offer_trigger: Option
     return pins
 
 
+def _resolve_total_duration(webinar: Webinar, override_duration: Optional[int] = None) -> int:
+    """Prioriza a duração real do vídeo (override detectado ou transcrição) em vez do padrão genérico de 45 min."""
+    if override_duration is not None and int(override_duration) > 0:
+        return max(10, int(override_duration))
+
+    transcript = getattr(webinar, "video_transcript", None)
+    transcript_sec = 0
+    if isinstance(transcript, list) and transcript:
+        try:
+            transcript_sec = int(round(max(float(s.get("end") or s.get("start") or 0) for s in transcript if isinstance(s, dict))))
+        except (ValueError, TypeError):
+            transcript_sec = 0
+
+    stored = int(webinar.duration_seconds or 0)
+    if transcript_sec > 0 and (stored <= 0 or stored == 2700):
+        return max(10, transcript_sec)
+    if stored > 0:
+        return max(10, stored)
+    return max(10, transcript_sec or 2700)
+
+
 def calculate_webinar_retention_metrics(
     db: Session,
     webinar: Webinar,
     period: str = "all",
     pin_offset: Optional[int] = None,
     offer_filter: str = "all",
+    sort_order: str = "desc",
+    duration_seconds: Optional[int] = None,
     page: int = 1,
     limit: int = 20,
 ) -> Dict[str, Any]:
     """Agrega retenção, pinos e leads paginados usando queries SQL reais (sem .all() em memória)."""
-    total_duration = max(60, int(webinar.duration_seconds or 2700))
+    total_duration = _resolve_total_duration(webinar, duration_seconds)
     offer_trigger: Optional[int] = int(webinar.offers[0].trigger_seconds) if webinar.offers else None
     cutoff_utc = _resolve_period_start_utc(period)
 
@@ -72,27 +95,47 @@ def calculate_webinar_retention_metrics(
     if cutoff_utc is not None:
         base_q = base_q.filter(WebinarAttendee.created_at >= cutoff_utc)
 
-    total_leads = base_q.with_entities(func.count(WebinarAttendee.id)).scalar() or 0
+    identity_expr = func.coalesce(
+        func.nullif(func.lower(func.trim(WebinarAttendee.email)), ""),
+        func.nullif(func.trim(WebinarAttendee.phone), ""),
+        func.cast(WebinarAttendee.id, String),
+    )
+
+    grouped_subq = (
+        base_q.with_entities(
+            identity_expr.label("person_key"),
+            func.max(WebinarAttendee.id).label("latest_id"),
+            func.max(func.coalesce(WebinarAttendee.watch_time_seconds, 0)).label("max_watch_time"),
+            func.max(case((WebinarAttendee.clicked_offer == True, 1), else_=0)).label("clicked_offer_flag"),  # noqa: E712
+            func.max(case((WebinarAttendee.clicked_support_whatsapp == True, 1), else_=0)).label("clicked_whatsapp_flag"),  # noqa: E712
+            func.count(WebinarAttendee.id).label("access_count"),
+            func.max(WebinarAttendee.created_at).label("last_access"),
+        )
+        .group_by(identity_expr)
+        .subquery()
+    )
+
+    total_leads = db.query(func.count(grouped_subq.c.latest_id)).scalar() or 0
     whatsapp_clicked_count = (
-        base_q.filter(WebinarAttendee.clicked_support_whatsapp == True)  # noqa: E712
-        .with_entities(func.count(WebinarAttendee.id))
+        db.query(func.count(grouped_subq.c.latest_id))
+        .filter(grouped_subq.c.clicked_whatsapp_flag == 1)
         .scalar()
         or 0
     )
 
     if offer_trigger is not None:
         offer_reached_count = (
-            base_q.filter(WebinarAttendee.watch_time_seconds >= offer_trigger)
-            .with_entities(func.count(WebinarAttendee.id))
+            db.query(func.count(grouped_subq.c.latest_id))
+            .filter(grouped_subq.c.max_watch_time >= offer_trigger)
             .scalar()
             or 0
         )
         offer_clicked_count = (
-            base_q.filter(
-                WebinarAttendee.watch_time_seconds >= offer_trigger,
-                WebinarAttendee.clicked_offer == True,  # noqa: E712
+            db.query(func.count(grouped_subq.c.latest_id))
+            .filter(
+                grouped_subq.c.max_watch_time >= offer_trigger,
+                grouped_subq.c.clicked_offer_flag == 1,
             )
-            .with_entities(func.count(WebinarAttendee.id))
             .scalar()
             or 0
         )
@@ -100,8 +143,8 @@ def calculate_webinar_retention_metrics(
     else:
         offer_reached_count = 0
         offer_clicked_count = (
-            base_q.filter(WebinarAttendee.clicked_offer == True)  # noqa: E712
-            .with_entities(func.count(WebinarAttendee.id))
+            db.query(func.count(grouped_subq.c.latest_id))
+            .filter(grouped_subq.c.clicked_offer_flag == 1)
             .scalar()
             or 0
         )
@@ -113,8 +156,8 @@ def calculate_webinar_retention_metrics(
     for i in range(steps + 1):
         sec = int(round((i / steps) * total_duration))
         cnt = (
-            base_q.filter(WebinarAttendee.watch_time_seconds >= sec)
-            .with_entities(func.count(WebinarAttendee.id))
+            db.query(func.count(grouped_subq.c.latest_id))
+            .filter(grouped_subq.c.max_watch_time >= sec)
             .scalar()
             or 0
         )
@@ -127,17 +170,17 @@ def calculate_webinar_retention_metrics(
     for p in pins:
         sec = p["offset_seconds"]
         reached = (
-            base_q.filter(WebinarAttendee.watch_time_seconds >= sec)
-            .with_entities(func.count(WebinarAttendee.id))
+            db.query(func.count(grouped_subq.c.latest_id))
+            .filter(grouped_subq.c.max_watch_time >= sec)
             .scalar()
             or 0
         )
         not_clicked = (
-            base_q.filter(
-                WebinarAttendee.watch_time_seconds >= sec,
-                WebinarAttendee.clicked_offer == False,  # noqa: E712
+            db.query(func.count(grouped_subq.c.latest_id))
+            .filter(
+                grouped_subq.c.max_watch_time >= sec,
+                grouped_subq.c.clicked_offer_flag == 0,
             )
-            .with_entities(func.count(WebinarAttendee.id))
             .scalar()
             or 0
         )
@@ -150,25 +193,47 @@ def calculate_webinar_retention_metrics(
             "not_clicked_count": not_clicked,
         })
 
-    # Listagem paginada de leads filtrada por pino e status de clique na oferta
-    leads_q = base_q
+    # Listagem paginada de leads únicos filtrada por pino e status de clique na oferta
+    leads_q = db.query(
+        WebinarAttendee,
+        grouped_subq.c.max_watch_time,
+        grouped_subq.c.clicked_offer_flag,
+        grouped_subq.c.clicked_whatsapp_flag,
+        grouped_subq.c.access_count,
+        grouped_subq.c.last_access,
+    ).join(grouped_subq, WebinarAttendee.id == grouped_subq.c.latest_id)
+
     if pin_offset is not None:
-        leads_q = leads_q.filter(WebinarAttendee.watch_time_seconds >= max(0, int(pin_offset)))
-    if offer_filter == "not_clicked":
-        leads_q = leads_q.filter(WebinarAttendee.clicked_offer == False)  # noqa: E712
+        leads_q = leads_q.filter(grouped_subq.c.max_watch_time >= max(0, int(pin_offset)))
+    if offer_filter == "saw_offer":
+        if offer_trigger is not None:
+            leads_q = leads_q.filter(grouped_subq.c.max_watch_time >= offer_trigger)
+        else:
+            leads_q = leads_q.filter(grouped_subq.c.latest_id == -1)
+    elif offer_filter == "not_clicked":
+        if pin_offset is None and offer_trigger is not None:
+            leads_q = leads_q.filter(grouped_subq.c.max_watch_time >= offer_trigger)
+        leads_q = leads_q.filter(grouped_subq.c.clicked_offer_flag == 0)
     elif offer_filter == "clicked":
-        leads_q = leads_q.filter(WebinarAttendee.clicked_offer == True)  # noqa: E712
+        leads_q = leads_q.filter(grouped_subq.c.clicked_offer_flag == 1)
+    elif offer_filter == "clicked_whatsapp":
+        leads_q = leads_q.filter(grouped_subq.c.clicked_whatsapp_flag == 1)
 
     safe_limit = max(1, min(int(limit or 20), 100))
     safe_page = max(1, int(page or 1))
-    leads_total = leads_q.with_entities(func.count(WebinarAttendee.id)).scalar() or 0
+    leads_total = leads_q.with_entities(func.count(grouped_subq.c.latest_id)).scalar() or 0
     total_pages = max(1, math.ceil(leads_total / safe_limit))
     if safe_page > total_pages:
         safe_page = total_pages
     offset_rows = (safe_page - 1) * safe_limit
 
+    order_cols = (
+        (grouped_subq.c.max_watch_time.asc(), grouped_subq.c.latest_id.asc())
+        if sort_order == "asc"
+        else (grouped_subq.c.max_watch_time.desc(), grouped_subq.c.latest_id.desc())
+    )
     lead_rows = (
-        leads_q.order_by(WebinarAttendee.watch_time_seconds.desc(), WebinarAttendee.id.desc())
+        leads_q.order_by(*order_cols)
         .offset(offset_rows)
         .limit(safe_limit)
         .all()
@@ -194,12 +259,13 @@ def calculate_webinar_retention_metrics(
                     "name": row.name,
                     "phone": row.phone,
                     "email": row.email or "",
-                    "watch_time_seconds": int(row.watch_time_seconds or 0),
-                    "clicked_offer": bool(row.clicked_offer),
-                    "clicked_support_whatsapp": bool(getattr(row, "clicked_support_whatsapp", False)),
-                    "created_at": row.created_at.isoformat() if row.created_at else None,
+                    "watch_time_seconds": int(max_watch_time or 0),
+                    "clicked_offer": bool(clicked_offer_flag),
+                    "clicked_support_whatsapp": bool(clicked_whatsapp_flag),
+                    "access_count": int(access_count or 1),
+                    "created_at": last_access.isoformat() if last_access else None,
                 }
-                for row in lead_rows
+                for row, max_watch_time, clicked_offer_flag, clicked_whatsapp_flag, access_count, last_access in lead_rows
             ],
             "total": leads_total,
             "page": safe_page,

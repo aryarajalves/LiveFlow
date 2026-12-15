@@ -37,6 +37,7 @@ class Webinar(Base):
     replay_enabled = Column(Boolean, default=False, nullable=False)
     replay_expires_at = Column(DateTime, nullable=True)
     engagement_config = Column(JSON, nullable=True)
+    webhook_config = Column(JSON, nullable=True)
     status = Column(String(30), default="active", nullable=False) # 'active', 'draft', 'archived'
 
     created_at = Column(DateTime, default=utc_now, nullable=False)
@@ -80,6 +81,8 @@ class WebinarOffer(Base):
     countdown_label = Column(String(120), default="Bônus especial expira em", nullable=True)
     hide_when_expired = Column(Boolean, default=False, nullable=False)
     initial_spots = Column(Integer, default=15, nullable=False)
+    min_spots = Column(Integer, default=2, nullable=False)
+    spots_schedule = Column(JSON, nullable=True)
     support_whatsapp_number = Column(String(30), nullable=True)
     support_whatsapp_message = Column(String(500), nullable=True)
     created_at = Column(DateTime, default=utc_now, nullable=False)
@@ -101,6 +104,7 @@ class WebinarAttendee(Base):
     watch_time_seconds = Column(Integer, default=0, nullable=False)
     clicked_offer = Column(Boolean, default=False, nullable=False)
     clicked_support_whatsapp = Column(Boolean, default=False, nullable=False)
+    fired_webhook_events = Column(JSON, nullable=True)
     utm_source = Column(String(100), nullable=True)
     utm_medium = Column(String(100), nullable=True)
     utm_campaign = Column(String(100), nullable=True)

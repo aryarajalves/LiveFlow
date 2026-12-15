@@ -130,3 +130,18 @@ Registro de migrações e atualizações estruturais do banco de dados (PostgreS
 - **Colunas adicionadas:** `countdown_label VARCHAR(120) DEFAULT 'Bônus especial expira em'`, `hide_when_expired BOOLEAN DEFAULT FALSE NOT NULL`
 - **Auto-migração:** `backend/app/main.py` (`lifespan`)
 - **Script:** `backend/scripts/20261214_add_offer_countdown_columns.py`
+
+## 2026-12-14 — Escassez Dinâmica na Oferta em `webinar_offers`
+- **Tabela:** `webinar_offers`
+- **Colunas adicionadas:** `min_spots INTEGER DEFAULT 2 NOT NULL`, `spots_schedule JSON NULL`
+- **Auto-migração:** `backend/app/main.py` (`lifespan`)
+- **Script:** `backend/scripts/20261214_add_offer_scarcity_columns.py`
+
+
+### 14/12/2026 — Webhooks de Saída Comportamentais por Webinar
+- **Tabelas:** `webinars`, `webinar_attendees`
+- **Colunas adicionadas:**
+  - `webinars.webhook_config` (`JSON`, nullable) — URL, secret opcional, status ativo e lista de eventos marcados.
+  - `webinar_attendees.fired_webhook_events` (`JSON`, nullable) — registro de eventos já disparados para evitar duplicidade.
+- **Auto-migração:** incluída no startup de `backend/app/main.py`.
+- **Script:** `backend/scripts/20261214_add_webhook_columns.py`

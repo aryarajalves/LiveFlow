@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ArrowLeft, PhoneOff, MessageSquare, MessageCircle } from 'lucide-react';
+import { PhoneOff, MessageSquare, MessageCircle } from 'lucide-react';
 import WebinarPlayer from './WebinarPlayer';
 import WebinarViewersCounter from './WebinarViewersCounter';
 import WebinarChat from './WebinarChat';
 import WebinarOfferCard from './WebinarOfferCard';
 import WebinarEngagementOverlay from './WebinarEngagementOverlay';
+import PostWebinarRedirectOverlay from './PostWebinarRedirectOverlay';
+import useWebinarTrackingPixels from './useWebinarTrackingPixels';
 import LiveMeetingRoom from './LiveMeetingRoom';
 import './webinar-room.css';
 
@@ -54,6 +56,7 @@ export default function WebinarRoom({
   onBack,
 }) {
   const [currentTime, setCurrentTime] = useState(initialTime);
+  const [videoEnded, setVideoEnded] = useState(false);
   const [isChatOpen, setIsChatOpen] = useState(true);
   const [hasLeftMeeting, setHasLeftMeeting] = useState(false);
   const [endedByHostInfo, setEndedByHostInfo] = useState(null);
@@ -78,6 +81,7 @@ export default function WebinarRoom({
     scriptedMessages: scriptedMessages !== undefined ? scriptedMessages : (slug ? [] : DEMO_SCRIPTED_MESSAGES),
     offer: offer !== undefined ? offer : (slug ? null : DEMO_OFFER),
   });
+  const { trackOfferClick, trackWhatsappClick } = useWebinarTrackingPixels({ pixelsConfig: liveData.engagementConfig?.tracking_pixels, slug: liveData.slug || slug, title: liveData.title, currentTime, offerTriggerTime: liveData.offer?.triggerTime ?? null });
 
   // Atualiza os dados locais se as propriedades externas mudarem
   useEffect(() => {
@@ -140,7 +144,7 @@ export default function WebinarRoom({
                   buttonText: sync.active_offer.button_text,
                   checkoutUrl: sync.active_offer.checkout_url,
                   durationSeconds: sync.active_offer.countdown_seconds,
-                  initialSpots: sync.active_offer.initial_spots, countdownLabel: sync.active_offer.countdown_label, hideWhenExpired: Boolean(sync.active_offer.hide_when_expired),
+                  initialSpots: sync.active_offer.initial_spots, minSpots: sync.active_offer.min_spots ?? 2, spotsSchedule: sync.active_offer.spots_schedule || [], countdownLabel: sync.active_offer.countdown_label, hideWhenExpired: Boolean(sync.active_offer.hide_when_expired),
                   supportWhatsappNumber: sync.active_offer.support_whatsapp_number || '',
                   supportWhatsappMessage: sync.active_offer.support_whatsapp_message || '',
                 }
@@ -321,19 +325,6 @@ export default function WebinarRoom({
       {!isLiveMeeting && (
         <header className="webinar-room-header" data-testid="webinar-room-header">
           <div className="webinar-header-left">
-            {onBack && (
-              <button
-                type="button"
-                className="room-back-btn"
-                onClick={onBack}
-                data-testid="room-back-btn"
-                title="Voltar ao Painel"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-              >
-                <ArrowLeft size={16} />
-                <span>Voltar ao Painel</span>
-              </button>
-            )}
             {liveData.logoUrl && (
               <img
                 src={liveData.logoUrl}
@@ -408,14 +399,18 @@ export default function WebinarRoom({
               onToggleChat={() => setIsChatOpen((prev) => !prev)}
             />
           ) : (
-            <div className="player-aspect-wrapper">
-              <WebinarPlayer
-                videoUrl={liveData.videoUrl}
-                title={liveData.title}
-                initialTime={liveData.initialTime}
-                onTimeUpdate={handleTimeUpdate}
-              />
+            <div style={{ width: '100%', maxWidth: '1000px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <div className="player-aspect-wrapper">
+                <WebinarPlayer
+                  videoUrl={liveData.videoUrl}
+                  title={liveData.title}
+                  initialTime={liveData.initialTime}
+                  onTimeUpdate={handleTimeUpdate}
+                  onEnded={() => setVideoEnded(true)}
+                />
+              </div>
               <WebinarEngagementOverlay slug={slug} engagementConfig={liveData.engagementConfig} currentTime={currentTime} userName={userName} scriptedMessages={liveData.scriptedMessages} />
+              <PostWebinarRedirectOverlay videoEnded={videoEnded} redirectConfig={liveData.engagementConfig?.post_webinar_redirect} />
             </div>
           )}
 
@@ -425,7 +420,7 @@ export default function WebinarRoom({
               <WebinarOfferCard
                 offer={liveData.offer}
                 currentTime={currentTime}
-                onOfferClick={() => sendProgressEvent({ clicked_offer: true })}
+                onOfferClick={() => { sendProgressEvent({ clicked_offer: true }); trackOfferClick(); }}
               />
               {liveData.offer?.supportWhatsappNumber && currentTime >= (liveData.offer?.triggerTime || 0) && (
                 <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '10px' }}>
@@ -436,7 +431,7 @@ export default function WebinarRoom({
                     target="_blank"
                     rel="noopener noreferrer"
                     data-testid="btn-discrete-whatsapp-support"
-                    onClick={() => sendProgressEvent({ clicked_support_whatsapp: true })}
+                    onClick={() => { sendProgressEvent({ clicked_support_whatsapp: true }); trackWhatsappClick(); }}
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
@@ -477,6 +472,7 @@ export default function WebinarRoom({
               onSendAdminMessage={(text, parentId) => liveMeetingAdminChatSenderRef.current?.(text, parentId)}
               onReactMessage={(msgId, emoji, isAdmin) => liveMeetingChatReactorRef.current?.(msgId, emoji, isAdmin)}
               onToggleCollapse={() => setIsChatOpen(false)}
+              stickyAnnouncement={isLiveMeeting ? null : liveData.engagementConfig?.sticky_announcement}
               onRecordedUserMessage={(text, videoSec) => {
                 const targetSlug = liveData?.slug || slug;
                 if (!targetSlug) return;

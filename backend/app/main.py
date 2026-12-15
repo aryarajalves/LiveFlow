@@ -87,6 +87,10 @@ async def lifespan(app: FastAPI):
                 conn.execute(text("ALTER TABLE webinars ADD COLUMN IF NOT EXISTS engagement_config JSON;"))
                 conn.execute(text("ALTER TABLE webinar_offers ADD COLUMN IF NOT EXISTS countdown_label VARCHAR(120) DEFAULT 'Bônus especial expira em';"))
                 conn.execute(text("ALTER TABLE webinar_offers ADD COLUMN IF NOT EXISTS hide_when_expired BOOLEAN DEFAULT FALSE NOT NULL;"))
+                conn.execute(text("ALTER TABLE webinar_offers ADD COLUMN IF NOT EXISTS min_spots INTEGER DEFAULT 2 NOT NULL;"))
+                conn.execute(text("ALTER TABLE webinar_offers ADD COLUMN IF NOT EXISTS spots_schedule JSON;"))
+                conn.execute(text("ALTER TABLE webinars ADD COLUMN IF NOT EXISTS webhook_config JSON;"))
+                conn.execute(text("ALTER TABLE webinar_attendees ADD COLUMN IF NOT EXISTS fired_webhook_events JSON;"))
                 conn.commit()
             except Exception:
                 pass

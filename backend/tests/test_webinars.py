@@ -814,6 +814,48 @@ def test_list_attendees_groups_same_person_with_access_history():
     assert len(ary_item["access_history"]) == 3
 
 
+def test_offer_dynamic_scarcity_fields():
+    """Valida persistência e retorno de min_spots e spots_schedule na oferta."""
+    headers = {"Authorization": f"Bearer {get_auth_token('produtor1@hotwebinar.com')}"}
+    schedule = [
+        {"id": "sm-1", "offset_seconds": 300, "spots": 10},
+        {"id": "sm-2", "offset_seconds": 600, "spots": 3},
+    ]
+    res = client.post(
+        "/api/v1/webinars",
+        headers=headers,
+        json={
+            "title": "Live Escassez Dinâmica",
+            "slug": "live-escassez-dinamica",
+            "schedule_type": "instant",
+            "duration_seconds": 1800,
+            "base_viewers": 25,
+            "status": "active",
+            "offer": {
+                "trigger_seconds": 0,
+                "title": "Oferta Escassa",
+                "promo_price": "R$ 397",
+                "checkout_url": "https://pay.hotmart.com/escassa",
+                "countdown_seconds": 900,
+                "initial_spots": 20,
+                "min_spots": 1,
+                "spots_schedule": schedule,
+            },
+        },
+    )
+    assert res.status_code == 201
+    offer = res.json()["offers"][0]
+    assert offer["min_spots"] == 1
+    assert len(offer["spots_schedule"]) == 2
+    assert offer["spots_schedule"][1]["spots"] == 3
+
+    sync_res = client.get("/api/v1/webinars/public/live-escassez-dinamica/sync")
+    assert sync_res.status_code == 200
+    active_offer = sync_res.json()["active_offer"]
+    assert active_offer["min_spots"] == 1
+    assert active_offer["spots_schedule"][0]["spots"] == 10
+
+
 
 
 

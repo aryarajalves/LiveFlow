@@ -211,4 +211,43 @@ describe('MeetParticipantsModal Component', () => {
     expect(onMutePeer).toHaveBeenCalledWith('peer-1', 'Naruto');
     expect(onMutePeer).toHaveBeenCalledWith('peer-3', 'Mirela');
   });
+
+  it('permite ao moderador colocar um participante no palco e devolvê-lo à plateia em 1 clique', () => {
+    const onSpotlightPeer = vi.fn();
+    const { rerender } = render(
+      <MeetParticipantsModal
+        isOpen={true}
+        onClose={vi.fn()}
+        localUser={localUser}
+        remotePeers={[{ id: 'peer-1', name: 'Helena', micOn: false }]}
+        isSuperAdmin={true}
+        isLocalAdmin={true}
+        spotlightPeerId={null}
+        onSpotlightPeer={onSpotlightPeer}
+      />
+    );
+
+    const btnPut = screen.getByTestId('btn-spotlight-peer-1');
+    expect(btnPut).toHaveTextContent('Colocar no Palco');
+    fireEvent.click(btnPut);
+    expect(onSpotlightPeer).toHaveBeenCalledWith('peer-1', 'Helena');
+
+    rerender(
+      <MeetParticipantsModal
+        isOpen={true}
+        onClose={vi.fn()}
+        localUser={localUser}
+        remotePeers={[{ id: 'peer-1', name: 'Helena', micOn: true }]}
+        isSuperAdmin={true}
+        isLocalAdmin={true}
+        spotlightPeerId="peer-1"
+        onSpotlightPeer={onSpotlightPeer}
+      />
+    );
+
+    const btnRemove = screen.getByTestId('btn-unspotlight-peer-1');
+    expect(btnRemove).toHaveTextContent('Tirar do Palco');
+    fireEvent.click(btnRemove);
+    expect(onSpotlightPeer).toHaveBeenLastCalledWith(null, 'Helena');
+  });
 });

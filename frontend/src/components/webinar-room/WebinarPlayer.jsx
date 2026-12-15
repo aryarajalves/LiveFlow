@@ -8,6 +8,7 @@ export default function WebinarPlayer({
   title = 'Transmissão Ao Vivo',
   initialTime = 0,
   onTimeUpdate,
+  onEnded,
 }) {
   const videoRef = useRef(null);
   const containerRef = useRef(null);
@@ -167,9 +168,13 @@ export default function WebinarPlayer({
         onLoadedMetadata={handleLoadedMetadata}
         onError={handleVideoError}
         onTimeUpdate={handleTimeUpdate}
+        onEnded={() => {
+          setIsPlaying(false);
+          if (onEnded) onEnded();
+        }}
         onPlay={() => setIsPlaying(true)}
         onPause={() => {
-          if (videoRef.current && isPlaying && !videoError) {
+          if (videoRef.current && isPlaying && !videoError && !videoRef.current.ended) {
             videoRef.current.play().catch(() => {});
           }
         }}

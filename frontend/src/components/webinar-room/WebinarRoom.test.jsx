@@ -446,7 +446,7 @@ describe('Webinar Room Components (Sala de Live Simulada)', () => {
       expect(screen.getByTestId('meet-local-participant-tile')).toHaveTextContent('Natsu Dragneel (Você)');
     });
 
-    it('deve renderizar botão "Voltar ao Painel" quando onBack for fornecido e acioná-lo ao clicar', () => {
+    it('não deve renderizar botão "Voltar ao Painel" mesmo quando onBack for fornecido na live gravada', () => {
       const handleBackMock = vi.fn();
       render(
         <WebinarRoom
@@ -457,12 +457,8 @@ describe('Webinar Room Components (Sala de Live Simulada)', () => {
         />
       );
 
-      const backBtn = screen.getByTestId('room-back-btn');
-      expect(backBtn).toBeInTheDocument();
-      expect(backBtn).toHaveTextContent(/Voltar ao Painel/i);
-
-      fireEvent.click(backBtn);
-      expect(handleBackMock).toHaveBeenCalledTimes(1);
+      expect(screen.queryByTestId('room-back-btn')).not.toBeInTheDocument();
+      expect(screen.queryByText(/Voltar ao Painel/i)).not.toBeInTheDocument();
     });
 
     it('ao sair da chamada ao vivo deve tentar fechar a aba e exibir tela amigável de encerramento', () => {

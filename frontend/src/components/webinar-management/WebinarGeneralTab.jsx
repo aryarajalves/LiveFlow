@@ -223,7 +223,14 @@ export default function WebinarGeneralTab({
         {!isMeeting && (
           <>
             <div className="form-group">
-              <label className="input-label">Duração Total (Minutos)</label>
+              <label className="input-label">
+                Duração Total (Minutos)
+                {effectiveVideoDurationSec > 0 && (
+                  <span style={{ fontWeight: 500, color: '#4f46e5', marginLeft: '6px', fontSize: '11.5px' }} data-testid="auto-duration-hint">
+                    (auto: {formatVideoDuration(effectiveVideoDurationSec)})
+                  </span>
+                )}
+              </label>
               <input type="number" min="1" max="360" className="text-input" value={formData.durationMinutes} onChange={(e) => handleChangeGeneral('durationMinutes', parseInt(e.target.value, 10) || 45)} data-testid="input-webinar-duration" />
             </div>
             <div className="form-group">

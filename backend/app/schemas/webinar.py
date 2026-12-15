@@ -34,6 +34,8 @@ class OfferBase(BaseModel):
     countdown_label: Optional[str] = Field(default="Bônus especial expira em", max_length=120)
     hide_when_expired: bool = False
     initial_spots: int = Field(default=15, ge=1)
+    min_spots: int = Field(default=2, ge=0, le=1000)
+    spots_schedule: Optional[List[dict]] = None
     support_whatsapp_number: Optional[str] = Field(default=None, max_length=30)
     support_whatsapp_message: Optional[str] = Field(default=None, max_length=500)
 
@@ -66,6 +68,7 @@ class WebinarBase(BaseModel):
     replay_enabled: Optional[bool] = False
     replay_expires_at: Optional[datetime] = None
     engagement_config: Optional[dict] = None
+    webhook_config: Optional[dict] = None
     status: str = Field(default="active")
 
 class WebinarCreate(WebinarBase):
@@ -91,6 +94,7 @@ class WebinarUpdate(BaseModel):
     replay_enabled: Optional[bool] = None
     replay_expires_at: Optional[datetime] = None
     engagement_config: Optional[dict] = None
+    webhook_config: Optional[dict] = None
     status: Optional[str] = None
     chat_messages: Optional[List[ChatMessageCreate]] = None
     offer: Optional[OfferCreate] = None
@@ -224,6 +228,8 @@ class WebinarLandingInfo(BaseModel):
     schedule_type: str
     logo_url: Optional[str] = None
     landing_page_config: Optional[dict] = None
+    tracking_pixels: Optional[dict] = None
+    access_status: Optional[dict] = None
     duration_seconds: int
     base_viewers: int
     next_session_seconds: int

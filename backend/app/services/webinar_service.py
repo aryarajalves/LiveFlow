@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.logger import logger
 from app.models.webinar import Webinar, WebinarAttendee, WebinarChatMessage, WebinarOffer
+from app.services.session_access_service import check_webinar_schedule_access
 from app.services.storage import get_s3_client
 
 B2_VIDEOS_FOLDER = os.getenv("B2_VIDEOS_FOLDER", "hotwebinar/videos/")
@@ -356,6 +357,10 @@ def calculate_landing_info(webinar: Webinar, now_utc: datetime = None) -> Dict[s
         next_sec = 0
         formatted = "Sessão Agendada"
 
+    raw_pixels = (getattr(webinar, "engagement_config", None) or {}).get("tracking_pixels")
+    tracking_pixels = raw_pixels if isinstance(raw_pixels, dict) else None
+    sched_allowed, sched_msg = check_webinar_schedule_access(webinar)
+
     return {
         "slug": webinar.slug,
         "title": webinar.title,
@@ -364,6 +369,8 @@ def calculate_landing_info(webinar: Webinar, now_utc: datetime = None) -> Dict[s
         "schedule_type": schedule_type,
         "logo_url": getattr(webinar, "logo_url", None),
         "landing_page_config": getattr(webinar, "landing_page_config", None),
+        "tracking_pixels": tracking_pixels,
+        "access_status": {"allowed": sched_allowed, "message": sched_msg},
         "duration_seconds": webinar.duration_seconds,
         "base_viewers": webinar.base_viewers,
         "next_session_seconds": next_sec,

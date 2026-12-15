@@ -17,10 +17,11 @@ function formatMmSs(seconds) {
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 }
 
-export default function WebinarRetentionTab({ webinarId, pins = [], videoTranscript = [], onChangePins }) {
+export default function WebinarRetentionTab({ webinarId, pins = [], videoTranscript = [], videoDurationSec = 0, onChangePins }) {
   const [period, setPeriod] = useState('all');
   const [selectedPinOffset, setSelectedPinOffset] = useState(null);
   const [offerFilter, setOfferFilter] = useState('all');
+  const [sortOrder, setSortOrder] = useState('desc');
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
   const [metrics, setMetrics] = useState(null);
@@ -38,8 +39,9 @@ export default function WebinarRetentionTab({ webinarId, pins = [], videoTranscr
     setLoading(true);
     try {
       const token = localStorage.getItem('auth_token') || localStorage.getItem('token');
-      const params = new URLSearchParams({ period, offer_filter: offerFilter, page: String(page), limit: '10' });
+      const params = new URLSearchParams({ period, offer_filter: offerFilter, sort_order: sortOrder, page: String(page), limit: '10' });
       if (selectedPinOffset !== null) params.set('pin_offset', String(selectedPinOffset));
+      if (videoDurationSec > 0) params.set('duration_seconds', String(Math.round(videoDurationSec)));
       const res = await fetch(`/api/v1/webinars/${webinarId}/retention-metrics?${params.toString()}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
@@ -51,7 +53,7 @@ export default function WebinarRetentionTab({ webinarId, pins = [], videoTranscr
     } finally {
       setLoading(false);
     }
-  }, [webinarId, period, offerFilter, page, selectedPinOffset]);
+  }, [webinarId, period, offerFilter, sortOrder, page, selectedPinOffset, videoDurationSec]);
 
   useEffect(() => {
     fetchMetrics();
@@ -182,7 +184,12 @@ export default function WebinarRetentionTab({ webinarId, pins = [], videoTranscr
       </div>
 
       {/* Curva SVG de retenção */}
-      <RetentionChartSvg curvePoints={metrics?.curve_points || []} pins={pins?.length ? pins : displayPins} totalDuration={metrics?.total_duration || 2700} />
+      <RetentionChartSvg
+        curvePoints={metrics?.curve_points || []}
+        pins={pins?.length ? pins : displayPins}
+        totalDuration={metrics?.total_duration || 2700}
+        offerTriggerSeconds={metrics?.offer_trigger_seconds ?? null}
+      />
 
       {/* Editor de Pinos / Etapas da Live */}
       <div style={{ padding: '14px', borderRadius: '12px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '10px' }}>
@@ -307,31 +314,49 @@ export default function WebinarRetentionTab({ webinarId, pins = [], videoTranscr
           <strong style={{ fontSize: '13.5px', color: '#0f172a' }}>
             Leads nesta etapa {selectedPinOffset !== null ? `(a partir de ${formatMmSs(selectedPinOffset)})` : ''}
           </strong>
-          <div style={{ display: 'flex', gap: '6px' }}>
-            {[
-              { key: 'all', label: 'Todos' },
-              { key: 'not_clicked', label: 'Não clicaram no link' },
-              { key: 'clicked', label: 'Clicaram no link' },
-            ].map((f) => (
-              <button
-                key={f.key}
-                type="button"
-                onClick={() => { setOfferFilter(f.key); setPage(1); }}
-                data-testid={`filter-leads-${f.key.replace('_', '-')}`}
-                style={{
-                  padding: '5px 10px',
-                  borderRadius: '8px',
-                  border: `1px solid ${offerFilter === f.key ? '#4f46e5' : '#cbd5e1'}`,
-                  background: offerFilter === f.key ? '#4f46e5' : '#ffffff',
-                  color: offerFilter === f.key ? '#ffffff' : '#475569',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                }}
-              >
-                {f.label}
-              </button>
-            ))}
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
+            <select
+              value={sortOrder}
+              onChange={(e) => { setSortOrder(e.target.value); setPage(1); }}
+              data-testid="select-retention-sort-order"
+              aria-label="Ordenar por tempo assistido"
+              style={{
+                padding: '6px 12px',
+                borderRadius: '8px',
+                border: '1px solid #cbd5e1',
+                background: '#ffffff',
+                color: '#0f172a',
+                fontSize: '12.5px',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              <option value="desc">Maior tempo assistido</option>
+              <option value="asc">Menor tempo assistido</option>
+            </select>
+            <select
+              value={offerFilter}
+              onChange={(e) => { setOfferFilter(e.target.value); setPage(1); }}
+              data-testid="select-retention-lead-filter"
+              aria-label="Filtrar contatos por status"
+              style={{
+                padding: '6px 12px',
+                borderRadius: '8px',
+                border: '1px solid #cbd5e1',
+                background: '#ffffff',
+                color: '#0f172a',
+                fontSize: '12.5px',
+                fontWeight: 600,
+                cursor: 'pointer',
+                minWidth: '195px',
+              }}
+            >
+              <option value="all">Todos os inscritos</option>
+              <option value="saw_offer">Viram a oferta</option>
+              <option value="clicked">Clicaram no link</option>
+              <option value="not_clicked">Não clicaram no link</option>
+              <option value="clicked_whatsapp">Clicaram no WhatsApp</option>
+            </select>
           </div>
         </div>
 
@@ -351,12 +376,37 @@ export default function WebinarRetentionTab({ webinarId, pins = [], videoTranscr
               >
                 <div>
                   <strong style={{ fontSize: '13px', color: '#0f172a' }}>{lead.name}</strong>
-                  <span style={{ fontSize: '12px', color: '#64748b', marginLeft: '8px' }}>{lead.phone}</span>
+                  <span style={{ fontSize: '12px', color: '#64748b', marginLeft: '8px' }} data-testid={`retention-lead-phone-${lead.id}`}>
+                    {String(lead.phone || '').replace(/\s+/g, '')}
+                  </span>
+                  {(lead.access_count || 1) > 1 && (
+                    <span
+                      data-testid={`retention-lead-accesses-${lead.id}`}
+                      style={{ fontSize: '11px', fontWeight: 600, color: '#475569', background: '#f1f5f9', padding: '2px 7px', borderRadius: '999px', marginLeft: '8px' }}
+                    >
+                      {lead.access_count} acessos
+                    </span>
+                  )}
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                   <span style={{ fontSize: '12px', fontWeight: 600, color: '#4338ca', background: '#eef2ff', padding: '2px 8px', borderRadius: '999px' }}>
                     Assistiu {formatMmSs(lead.watch_time_seconds)}
                   </span>
+                  {lead.clicked_support_whatsapp && (
+                    <span
+                      style={{
+                        fontSize: '11.5px',
+                        fontWeight: 700,
+                        padding: '2px 8px',
+                        borderRadius: '999px',
+                        background: '#f0fdf4',
+                        color: '#15803d',
+                        border: '1px solid #86efac',
+                      }}
+                    >
+                      Clicou no WhatsApp
+                    </span>
+                  )}
                   <span
                     style={{
                       fontSize: '11.5px',

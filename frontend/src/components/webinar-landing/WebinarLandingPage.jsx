@@ -4,6 +4,7 @@ import { useToast } from '../../context/ToastContext';
 import { DEFAULT_LANDING_CONFIG } from '../webinar-management/WebinarLandingEditor';
 import MeetPreJoinPreview from './MeetPreJoinPreview';
 import MeetPreJoinScreen from './MeetPreJoinScreen';
+import { initTrackingPixels, trackWebinarStageEvent } from '../../utils/trackingPixels';
 import './webinar-landing.css';
 
 const COUNTRY_DDI_LIST = [
@@ -44,6 +45,7 @@ export default function WebinarLandingPage({
     baseViewers: initialData?.baseViewers || 420,
     logoUrl: initialData?.logoUrl || '',
     landingPageConfig: initialData?.landingPageConfig || null,
+    trackingPixels: initialData?.trackingPixels || null,
     nextSessionSeconds: 540, // 9 min padrão para demo
   }));
 
@@ -74,8 +76,13 @@ export default function WebinarLandingPage({
             baseViewers: data.base_viewers,
             logoUrl: data.logo_url || initialData?.logoUrl || '',
             landingPageConfig: data.landing_page_config || initialData?.landingPageConfig || null,
+            trackingPixels: data.tracking_pixels || initialData?.trackingPixels || null,
             nextSessionSeconds: data.next_session_seconds,
           });
+          if (data.tracking_pixels) {
+            initTrackingPixels(data.tracking_pixels);
+            trackWebinarStageEvent(data.tracking_pixels, 'landing_view', { webinar_slug: slug, content_name: data.title });
+          }
           setCountdown(data.next_session_seconds || 0);
         }
       } catch {
@@ -145,11 +152,18 @@ export default function WebinarLandingPage({
       });
 
       if (!res.ok) {
-        const err = await res.json();
+        const err = await res.json().catch(() => ({}));
+        if (res.status === 403) {
+          addToast(err.detail || 'Acesso bloqueado para esta sessão.', 'error');
+          return;
+        }
         throw new Error(err.detail || 'Falha ao registrar inscrição.');
       }
 
       const attendee = await res.json();
+      if (webinarInfo.trackingPixels) {
+        trackWebinarStageEvent(webinarInfo.trackingPixels, 'lead_registered', { webinar_slug: slug, content_name: webinarInfo.title });
+      }
       try {
         const localKey = `hotwebinar_attendees_${slug}`;
         const existing = JSON.parse(localStorage.getItem(localKey) || '[]');

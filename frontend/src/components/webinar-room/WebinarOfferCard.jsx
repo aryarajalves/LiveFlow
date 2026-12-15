@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { ShoppingBag, Clock, Sparkles, Flame, Lock } from 'lucide-react';
 
 function formatCountdown(totalSecs) {
@@ -10,6 +10,42 @@ function formatCountdown(totalSecs) {
     return `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   }
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export function calculateDynamicSpots({
+  currentTime = 0,
+  triggerTime = 0,
+  durationSeconds = 900,
+  initialSpots = 14,
+  minSpots = 2,
+  spotsSchedule = [],
+}) {
+  const initS = Math.max(1, Number(initialSpots || 14));
+  const minS = Math.max(0, Math.min(initS, Number(minSpots !== undefined && minSpots !== null ? minSpots : 2)));
+  const t = Math.max(0, Number(currentTime || 0));
+  const trig = Math.max(0, Number(triggerTime || 0));
+
+  if (Array.isArray(spotsSchedule) && spotsSchedule.length > 0) {
+    const valid = spotsSchedule
+      .filter((m) => m && Number.isFinite(Number(m.offset_seconds)) && Number.isFinite(Number(m.spots)))
+      .sort((a, b) => Number(a.offset_seconds) - Number(b.offset_seconds));
+    if (valid.length > 0) {
+      let current = initS;
+      for (const mark of valid) {
+        if (t >= Number(mark.offset_seconds)) {
+          current = Math.max(minS, Math.min(initS, Number(mark.spots)));
+        }
+      }
+      return current;
+    }
+  }
+
+  if (t <= trig) return initS;
+  const dur = Math.max(30, Number(durationSeconds || 900));
+  const progress = Math.min(1, (t - trig) / dur);
+  // Curva orgânica: cai um pouco mais rápido no início e aperta no final do pitch
+  const eased = 0.65 * Math.pow(progress, 0.8) + 0.35 * progress;
+  return Math.max(minS, Math.round(initS - (initS - minS) * eased));
 }
 
 export default function WebinarOfferCard({
@@ -25,6 +61,8 @@ export default function WebinarOfferCard({
     countdownLabel: 'Bônus especial expira em',
     hideWhenExpired: false,
     initialSpots: 14,
+    minSpots: 2,
+    spotsSchedule: [],
   },
   currentTime = 0,
   onOfferClick,
@@ -40,7 +78,17 @@ export default function WebinarOfferCard({
   };
 
   const [secondsRemaining, setSecondsRemaining] = useState(computeInitialRemaining);
-  const [spotsRemaining, setSpotsRemaining] = useState(safeOffer.initialSpots || 14);
+  const [spotNotice, setSpotNotice] = useState('');
+
+  const spotsRemaining = calculateDynamicSpots({
+    currentTime,
+    triggerTime,
+    durationSeconds: totalDuration,
+    initialSpots: safeOffer.initialSpots || 14,
+    minSpots: safeOffer.minSpots !== undefined ? safeOffer.minSpots : 2,
+    spotsSchedule: safeOffer.spotsSchedule,
+  });
+  const prevSpotsRef = useRef(spotsRemaining);
 
   useEffect(() => {
     if (!isTriggered) return;
@@ -56,12 +104,20 @@ export default function WebinarOfferCard({
   }, [isTriggered]);
 
   useEffect(() => {
-    if (!isTriggered) return undefined;
-    const spotsTimer = setInterval(() => {
-      setSpotsRemaining((prev) => (prev > 3 ? prev - 1 : 3));
-    }, 18000);
-    return () => clearInterval(spotsTimer);
-  }, [isTriggered]);
+    if (!isTriggered) {
+      prevSpotsRef.current = spotsRemaining;
+      return undefined;
+    }
+    if (spotsRemaining < prevSpotsRef.current) {
+      const diff = prevSpotsRef.current - spotsRemaining;
+      prevSpotsRef.current = spotsRemaining;
+      setSpotNotice(diff === 1 ? '🔥 1 vaga preenchida agora' : `🔥 ${diff} vagas preenchidas agora`);
+      const timer = setTimeout(() => setSpotNotice(''), 4000);
+      return () => clearTimeout(timer);
+    }
+    prevSpotsRef.current = spotsRemaining;
+    return undefined;
+  }, [spotsRemaining, isTriggered]);
 
   if (!isTriggered) {
     return null;
@@ -69,6 +125,7 @@ export default function WebinarOfferCard({
 
   const isExpired = secondsRemaining <= 0;
   const isUrgent = !isExpired && secondsRemaining <= 120;
+  const isLowSpots = spotsRemaining > 0 && spotsRemaining <= 3;
   const progressPct = Math.max(0, Math.min(100, Math.round((secondsRemaining / totalDuration) * 100)));
   const countdownText = (safeOffer.countdownLabel || 'Bônus especial expira em').trim();
 
@@ -120,18 +177,52 @@ export default function WebinarOfferCard({
           <span className="offer-promo-price">{offer.promoPrice}</span>
         </div>
 
-        <div className="offer-spots-alert">
+        <div
+          className="offer-spots-alert"
+          data-testid="offer-spots-alert"
+          data-low-spots={isLowSpots ? 'true' : 'false'}
+          style={
+            spotsRemaining === 0 || isLowSpots
+              ? { background: 'rgba(239, 68, 68, 0.16)', borderColor: 'rgba(248, 113, 113, 0.5)', color: '#fecaca' }
+              : undefined
+          }
+        >
           <Sparkles size={14} className="spots-sparkle-icon" />
-          <span>Restam apenas <strong>{spotsRemaining} vagas</strong> disponíveis neste valor!</span>
+          {spotsRemaining === 0 ? (
+            <span data-testid="offer-spots-sold-out"><strong>Vagas esgotadas</strong> para esta condição!</span>
+          ) : isLowSpots ? (
+            <span>{spotsRemaining === 1 ? <><strong>Última 1 vaga</strong> disponível!</> : <><strong>Últimas {spotsRemaining} vagas</strong> disponíveis neste valor!</>}</span>
+          ) : (
+            <span>Restam apenas <strong>{spotsRemaining} vagas</strong> disponíveis neste valor!</span>
+          )}
         </div>
 
-        {isExpired && safeOffer.hideWhenExpired ? (
+        {spotNotice && (
+          <div
+            data-testid="offer-spot-filled-notice"
+            style={{
+              fontSize: '12px',
+              fontWeight: 700,
+              color: '#fde68a',
+              background: 'rgba(245, 158, 11, 0.16)',
+              border: '1px solid rgba(251, 191, 36, 0.35)',
+              borderRadius: '8px',
+              padding: '5px 10px',
+              textAlign: 'center',
+              marginBottom: '8px',
+            }}
+          >
+            {spotNotice}
+          </div>
+        )}
+
+        {(isExpired && safeOffer.hideWhenExpired) || spotsRemaining === 0 ? (
           <div
             data-testid="offer-cta-expired"
             style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', padding: '12px 16px', borderRadius: '10px', background: '#334155', color: '#cbd5e1', fontSize: '13.5px', fontWeight: 700 }}
           >
             <Lock size={16} />
-            <span>Tempo esgotado para esta condição especial</span>
+            <span>{spotsRemaining === 0 ? 'Vagas esgotadas para esta oferta' : 'Tempo esgotado para esta condição especial'}</span>
           </div>
         ) : (
           <a

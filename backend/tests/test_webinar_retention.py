@@ -39,6 +39,7 @@ client = TestClient(app)
 
 
 def _setup_retention_data():
+    app.dependency_overrides[get_db] = override_get_db
     db = TestingSessionLocal()
     db.query(WebinarAttendee).delete()
     db.query(WebinarOffer).delete()
@@ -145,3 +146,113 @@ def test_retention_metrics_returns_empty_pins_when_none_saved():
     res_metrics = client.get(f"/api/v1/webinars/{wid}/retention-metrics", headers=headers)
     assert res_metrics.status_code == 200
     assert res_metrics.json()["pins"] == []
+
+
+def test_retention_metrics_groups_repeated_attendee_by_email_or_phone():
+    headers, wid, _, _ = _setup_retention_data()
+    db = TestingSessionLocal()
+    db.query(WebinarAttendee).delete()
+    db.add_all([
+        WebinarAttendee(
+            webinar_id=wid,
+            name="Aryaraj",
+            email="Arya@Example.com",
+            phone="85988146141",
+            watch_time_seconds=0,
+            clicked_offer=False,
+        ),
+        WebinarAttendee(
+            webinar_id=wid,
+            name="Aryaraj",
+            email="arya@example.com ",
+            phone="8599881144",
+            watch_time_seconds=132,
+            clicked_offer=False,
+        ),
+        WebinarAttendee(
+            webinar_id=wid,
+            name="Aryaraj",
+            email="arya@example.com",
+            phone="859881416141",
+            watch_time_seconds=650,
+            clicked_offer=True,
+        ),
+        WebinarAttendee(
+            webinar_id=wid,
+            name="Visitante Sem Email",
+            email="",
+            phone="11955554444",
+            watch_time_seconds=50,
+            clicked_offer=False,
+        ),
+        WebinarAttendee(
+            webinar_id=wid,
+            name="Visitante Sem Email",
+            email="",
+            phone="11955554444",
+            watch_time_seconds=200,
+            clicked_offer=False,
+        ),
+    ])
+    db.commit()
+    db.close()
+
+    res_metrics = client.get(f"/api/v1/webinars/{wid}/retention-metrics", headers=headers)
+    assert res_metrics.status_code == 200
+    data = res_metrics.json()
+
+    assert data["summary"]["total_leads"] == 2
+    assert data["summary"]["offer_reached_count"] == 1
+    assert data["summary"]["offer_clicked_count"] == 1
+    assert data["leads"]["total"] == 2
+
+    items = data["leads"]["items"]
+    assert items[0]["name"] == "Aryaraj"
+    assert items[0]["watch_time_seconds"] == 650
+    assert items[0]["clicked_offer"] is True
+    assert items[0]["access_count"] == 3
+
+    assert items[1]["name"] == "Visitante Sem Email"
+    assert items[1]["watch_time_seconds"] == 200
+    assert items[1]["access_count"] == 2
+
+
+def test_retention_metrics_supports_saw_offer_whatsapp_filters_and_real_video_duration():
+    headers, wid, _, l1_id = _setup_retention_data()
+    # Marca clique no WhatsApp para Ana (l1_id)
+    db = TestingSessionLocal()
+    ana = db.query(WebinarAttendee).filter(WebinarAttendee.id == l1_id).first()
+    ana.clicked_support_whatsapp = True
+    webinar = db.query(Webinar).filter(Webinar.id == wid).first()
+    webinar.duration_seconds = 2700
+    webinar.video_transcript = [{"start": 0, "end": 875, "text": "Encerramento"}]
+    db.commit()
+    db.close()
+
+    # Sem duration_seconds na query, deve usar a duração real da transcrição (875s) em vez do 2700s genérico
+    res_saw = client.get(f"/api/v1/webinars/{wid}/retention-metrics?offer_filter=saw_offer", headers=headers)
+    assert res_saw.status_code == 200
+    data_saw = res_saw.json()
+    assert data_saw["total_duration"] == 875
+    assert data_saw["leads"]["total"] == 2
+
+    # Filtro de quem clicou no WhatsApp
+    res_wpp = client.get(f"/api/v1/webinars/{wid}/retention-metrics?offer_filter=clicked_whatsapp&duration_seconds=920", headers=headers)
+    assert res_wpp.status_code == 200
+    data_wpp = res_wpp.json()
+    assert data_wpp["total_duration"] == 920
+    assert data_wpp["leads"]["total"] == 1
+    assert data_wpp["leads"]["items"][0]["name"] == "Ana"
+
+    # Ordenação crescente (menor tempo assistido primeiro) vs decrescente (maior primeiro)
+    res_asc = client.get(f"/api/v1/webinars/{wid}/retention-metrics?sort_order=asc", headers=headers)
+    assert res_asc.status_code == 200
+    asc_items = res_asc.json()["leads"]["items"]
+    assert asc_items[0]["name"] == "Caio"
+    assert asc_items[-1]["name"] == "Bia"
+
+    res_desc = client.get(f"/api/v1/webinars/{wid}/retention-metrics?sort_order=desc", headers=headers)
+    assert res_desc.status_code == 200
+    desc_items = res_desc.json()["leads"]["items"]
+    assert desc_items[0]["name"] == "Bia"
+    assert desc_items[-1]["name"] == "Caio"

@@ -34,10 +34,20 @@ export default function MeetStageGrid({
   onLowerHand,
   tileReactions = {},
   speakingPeers = [],
+  spotlightPeerId = null,
+  onClearSpotlight,
   pageSize = 9,
 }) {
   const [maximizedTileId, setMaximizedTileId] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
+
+  const spotlightTileId = spotlightPeerId ? (spotlightPeerId === peerId ? 'local' : spotlightPeerId) : null;
+  const effectiveMaximizedTileId = maximizedTileId || spotlightTileId;
+  const spotlightName = spotlightPeerId
+    ? (spotlightPeerId === peerId
+      ? `${userName} (Você)`
+      : (remotePeers.find((p) => p.id === spotlightPeerId)?.name || 'Participante'))
+    : '';
 
   const toggleMaximize = (tileId) => {
     setMaximizedTileId((prev) => (prev === tileId ? null : tileId));
@@ -66,10 +76,11 @@ export default function MeetStageGrid({
     }
   }, [maximizedTileId, isSharingScreen, remotePeers]);
 
-  // Ordena tiles priorizando apresentação de tela, quem está falando, tile local e câmeras ligadas
+  // Ordena tiles priorizando destaque no palco, apresentação de tela, quem está falando, tile local e câmeras ligadas
   const allTiles = useMemo(() => {
     const sortedRemotes = [...remotePeers].sort((a, b) => {
       const score = (p) =>
+        (spotlightPeerId === p.id ? 10 : 0) +
         (p.isSharingScreen ? 4 : 0) +
         (speakingPeers.includes(p.id) ? 2 : 0) +
         (p.cameraOn !== false && p.stream ? 1 : 0);
@@ -80,7 +91,7 @@ export default function MeetStageGrid({
     list.push({ kind: 'local', id: 'local' });
     sortedRemotes.forEach((peer) => list.push({ kind: 'remote', id: peer.id, peer }));
     return list;
-  }, [isSharingScreen, remotePeers, speakingPeers]);
+  }, [isSharingScreen, remotePeers, speakingPeers, spotlightPeerId]);
 
   const totalPages = Math.max(1, Math.ceil(allTiles.length / pageSize));
   const safePage = Math.min(currentPage, totalPages);
@@ -90,7 +101,26 @@ export default function MeetStageGrid({
   const gridClass = getGridVariantClass(visibleTiles.length);
 
   return (
-    <div className={`meet-stage-area ${maximizedTileId ? 'has-maximized-tile' : ''}`}>
+    <div className={`meet-stage-area ${effectiveMaximizedTileId ? 'has-maximized-tile' : ''}`}>
+      {spotlightPeerId && (
+        <div
+          className="meet-screenshare-banner"
+          data-testid="spotlight-active-banner"
+          style={{ background: 'rgba(79, 70, 229, 0.25)', borderBottom: '1px solid rgba(129, 140, 248, 0.4)' }}
+        >
+          <span>⭐ No Palco em Destaque: <strong>{spotlightName}</strong></span>
+          {canModerate && onClearSpotlight && (
+            <button
+              type="button"
+              className="btn-stop-screenshare"
+              onClick={onClearSpotlight}
+              data-testid="btn-clear-spotlight"
+            >
+              Devolver à plateia
+            </button>
+          )}
+        </div>
+      )}
       {isSharingScreen && (
         <div className="meet-screenshare-banner" data-testid="screenshare-active-banner">
           <span>🖥️ Você está compartilhando sua tela</span>
@@ -155,7 +185,7 @@ export default function MeetStageGrid({
                 backgroundBlurOn={backgroundBlurOn}
                 onBlurStreamChange={onBlurStreamChange}
                 canModerate={canModerate}
-                isMaximized={maximizedTileId === 'local'}
+                isMaximized={effectiveMaximizedTileId === 'local'}
                 isSpeaking={speakingPeers.includes(peerId)}
                 onToggleMaximize={toggleMaximize}
                 onAttachStream={attachStream}
@@ -171,7 +201,7 @@ export default function MeetStageGrid({
               isLocal={false}
               peer={peer}
               canModerate={canModerate}
-              isMaximized={maximizedTileId === peer.id}
+              isMaximized={effectiveMaximizedTileId === peer.id}
               isSpeaking={speakingPeers.includes(peer.id)}
               onToggleMaximize={toggleMaximize}
               onAttachStream={attachStream}

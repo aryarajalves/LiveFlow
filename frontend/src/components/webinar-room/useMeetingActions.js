@@ -19,6 +19,8 @@ export default function useMeetingActions({
   setRemotePeers,
   setIsLocalSuperAdmin,
   setIsLocalAdmin,
+  setSpotlightPeerId,
+  setInjectedVideo,
   closeAllPeerConnections,
   onConnectionError,
 }) {
@@ -167,6 +169,31 @@ export default function useMeetingActions({
     }
   }, [wsRef]);
 
+  const spotlightPeer = useCallback((targetPeerId, targetName = '') => {
+    const nextId = targetPeerId || null;
+    if (setSpotlightPeerId) setSpotlightPeerId(nextId);
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: 'spotlight_peer', target_peer: nextId, target_name: targetName || '' }));
+    }
+  }, [wsRef, setSpotlightPeerId]);
+
+  const injectVideoToRoom = useCallback((videoUrl, title = 'Vídeo em Transmissão') => {
+    const cleaned = String(videoUrl || '').trim();
+    if (!/^https?:\/\/.+/i.test(cleaned)) return;
+    const payload = { videoUrl: cleaned, title: String(title || 'Vídeo em Transmissão').trim(), startedAtMs: Date.now(), triggeredBy: userName || 'Apresentador' };
+    if (setInjectedVideo) setInjectedVideo(payload);
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: 'video_injection', action: 'play', video_url: cleaned, title: payload.title }));
+    }
+  }, [wsRef, userName, setInjectedVideo]);
+
+  const stopInjectedVideo = useCallback(() => {
+    if (setInjectedVideo) setInjectedVideo(null);
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: 'video_injection', action: 'stop' }));
+    }
+  }, [wsRef, setInjectedVideo]);
+
   return {
     sendChatMessage,
     sendAdminChatMessage,
@@ -183,5 +210,8 @@ export default function useMeetingActions({
     updateLocalProfile,
     sendMeetReaction,
     triggerPanicRedirect,
+    spotlightPeer,
+    injectVideoToRoom,
+    stopInjectedVideo,
   };
 }

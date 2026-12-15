@@ -24,9 +24,13 @@ export default function useLiveMeetingWebRTC({
   onConnectionError,
   onMeetReaction,
   onPanicRedirect,
+  onSpotlightChanged,
+  onVideoInjectionChanged,
   disableP2PMedia = false,
 }) {
   const [remotePeers, setRemotePeers] = useState([]);
+  const [spotlightPeerId, setSpotlightPeerId] = useState(null);
+  const [injectedVideo, setInjectedVideo] = useState(null);
   const [chatMessages, setChatMessages] = useState([]);
   const [adminChatMessages, setAdminChatMessages] = useState([]);
   const [isConnected, setIsConnected] = useState(false);
@@ -94,6 +98,8 @@ export default function useLiveMeetingWebRTC({
     setRemotePeers,
     setIsLocalSuperAdmin,
     setIsLocalAdmin,
+    setSpotlightPeerId,
+    setInjectedVideo,
     closeAllPeerConnections,
     onConnectionError,
   });
@@ -175,6 +181,7 @@ export default function useLiveMeetingWebRTC({
           closePeerConnection(data.peer_id);
           delete peerNamesRef.current[data.peer_id];
           setRemotePeers((prev) => prev.filter((p) => p.id !== data.peer_id));
+          setSpotlightPeerId((prev) => (prev === data.peer_id ? null : prev));
         } else if (data.type === 'chat_message') {
           setChatMessages((prev) => [...prev, { id: data.id || `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, authorName: data.user_name || 'Participante', authorPhone: data.phone || peerPhonesRef.current[data.from_peer] || '', text: data.text, parentId: data.parent_id || null, reactions: {}, isMe: false, timestamp: data.timestamp || Date.now() }]);
         } else if (data.type === 'admin_chat_message') {
@@ -228,6 +235,31 @@ export default function useLiveMeetingWebRTC({
           if (onMeetingEndedByHost) onMeetingEndedByHost(data.host_name || 'Super Admin');
         } else if (data.type === 'panic_redirect') {
           if (onPanicRedirect && data.target_url) onPanicRedirect({ targetUrl: data.target_url, reason: data.reason, triggeredBy: data.triggered_by });
+        } else if (data.type === 'spotlight_peer') {
+          const nextSpotlight = data.target_peer || null;
+          setSpotlightPeerId(nextSpotlight);
+          if (onSpotlightChanged) {
+            onSpotlightChanged({
+              targetPeerId: nextSpotlight,
+              targetName: data.target_name || peerNamesRef.current[nextSpotlight] || '',
+              isMe: nextSpotlight === peerId,
+              triggeredBy: data.triggered_by || 'Administrador',
+            });
+          }
+        } else if (data.type === 'video_injection') {
+          if (data.action === 'play' && data.video_url) {
+            const payload = {
+              videoUrl: data.video_url,
+              title: data.title || 'Vídeo em Transmissão',
+              startedAtMs: Number(data.started_at_ms || Date.now()),
+              triggeredBy: data.triggered_by || 'Apresentador',
+            };
+            setInjectedVideo(payload);
+            if (onVideoInjectionChanged) onVideoInjectionChanged(payload);
+          } else {
+            setInjectedVideo(null);
+            if (onVideoInjectionChanged) onVideoInjectionChanged(null);
+          }
         } else if (data.type === 'moderator_mute') {
           if (data.target_peer === peerId || !data.target_peer) { if (onModeratorMute) onModeratorMute(data.moderator_name || 'Administrador'); }
           else setRemotePeers((prev) => prev.map((p) => (p.id === data.target_peer ? { ...p, micOn: false, isMuted: true } : p)));
@@ -300,6 +332,8 @@ export default function useLiveMeetingWebRTC({
     canShareScreen,
     localPhone,
     roomStartedAt,
+    spotlightPeerId,
+    injectedVideo,
     syncScreenShareTrack,
     ...actions,
   };

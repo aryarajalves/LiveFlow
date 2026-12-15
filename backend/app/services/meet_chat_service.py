@@ -12,7 +12,8 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.core.logger import logger
-from app.models.webinar import Webinar, MeetChatMessage
+from app.models.webinar import Webinar, MeetChatMessage, WebinarAttendee
+from app.services.webhook_service import dispatch_webhook_event
 
 
 def serialize_meet_chat_message(msg: MeetChatMessage) -> Dict[str, Any]:
@@ -67,6 +68,18 @@ def save_meet_chat_message(
         db.add(msg_obj)
         db.commit()
         db.refresh(msg_obj)
+
+        # Dispara webhook 'sent_chat_message' para participante real no chat geral
+        if channel == "general" and not msg_obj.is_moderator:
+            attendee_q = db.query(WebinarAttendee).filter(WebinarAttendee.webinar_id == webinar.id)
+            attendee = None
+            if msg_obj.author_phone:
+                attendee = attendee_q.filter(WebinarAttendee.phone == msg_obj.author_phone).order_by(WebinarAttendee.id.desc()).first()
+            if not attendee and msg_obj.author_name:
+                attendee = attendee_q.filter(WebinarAttendee.name == msg_obj.author_name).order_by(WebinarAttendee.id.desc()).first()
+            if attendee:
+                dispatch_webhook_event(db, webinar, attendee, "sent_chat_message", extra={"chat_message": text})
+
         return msg_obj
     except Exception as e:
         db.rollback()

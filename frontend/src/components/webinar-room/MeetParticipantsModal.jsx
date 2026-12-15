@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Users, X, Mic, MicOff, Shield, ShieldAlert, Hand, ChevronLeft, ChevronRight, Crown, Monitor, MonitorOff } from 'lucide-react';
+import { Users, X, Mic, MicOff, Shield, ShieldAlert, Hand, ChevronLeft, ChevronRight, Crown, Monitor, MonitorOff, Star } from 'lucide-react';
 
 export default function MeetParticipantsModal({
   isOpen,
@@ -16,6 +16,8 @@ export default function MeetParticipantsModal({
   onMutePeer,
   onRequestUnmutePeer,
   onLowerHand,
+  spotlightPeerId = null,
+  onSpotlightPeer,
 }) {
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -237,6 +239,20 @@ export default function MeetParticipantsModal({
                       >
                         <Mic size={13} />
                         <span>Desmutar</span>
+                      </button>
+                    )}
+
+                    {/* Botão Colocar no Palco / Tirar do Palco (Destaque de Participante) */}
+                    {onSpotlightPeer && (
+                      <button
+                        type="button"
+                        className={`btn-mod-action ${spotlightPeerId === p.id ? 'btn-demote-admin' : 'btn-promote-admin'}`}
+                        onClick={() => onSpotlightPeer(spotlightPeerId === p.id ? null : p.id, p.name)}
+                        title={spotlightPeerId === p.id ? 'Devolver participante para a plateia' : 'Colocar participante em destaque no palco'}
+                        data-testid={spotlightPeerId === p.id ? `btn-unspotlight-${p.id}` : `btn-spotlight-${p.id}`}
+                      >
+                        <Star size={13} />
+                        <span>{spotlightPeerId === p.id ? 'Tirar do Palco' : 'Colocar no Palco'}</span>
                       </button>
                     )}
 

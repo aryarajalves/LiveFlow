@@ -58,6 +58,8 @@ def get_public_webinar_replay(
             "countdown_label": off.countdown_label or "Bônus especial expira em",
             "hide_when_expired": bool(getattr(off, "hide_when_expired", False)),
             "initial_spots": off.initial_spots,
+            "min_spots": getattr(off, "min_spots", 2),
+            "spots_schedule": getattr(off, "spots_schedule", None),
             "support_whatsapp_number": off.support_whatsapp_number,
             "support_whatsapp_message": off.support_whatsapp_message,
         }

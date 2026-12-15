@@ -1,10 +1,14 @@
-import React from 'react';
-import { ShoppingBag, Clock, DollarSign, Link2, Sparkles, Tag, MessageCircle } from 'lucide-react';
+import React, { useState } from 'react';
+import { ShoppingBag, Clock, DollarSign, Link2, Sparkles, Tag, MessageCircle, Plus, Trash2 } from 'lucide-react';
 
 export default function WebinarOfferEditor({ offer = {}, onChange }) {
+  const [markMin, setMarkMin] = useState('35');
+  const [markSec, setMarkSec] = useState('0');
+  const [markSpots, setMarkSpots] = useState('5');
   const isEnabled = offer?.enabled !== undefined ? Boolean(offer.enabled) : Boolean(offer?.title?.trim());
   const triggerMin = Math.floor((offer.triggerTime || 0) / 60);
   const triggerSec = (offer.triggerTime || 0) % 60;
+  const spotsSchedule = Array.isArray(offer.spotsSchedule) ? offer.spotsSchedule : [];
 
   const handleFieldChange = (field, value) => {
     onChange({
@@ -204,6 +208,80 @@ export default function WebinarOfferEditor({ offer = {}, onChange }) {
             className="text-input"
             data-testid="offer-spots-input"
           />
+        </div>
+
+        <div className="form-group-card">
+          <label className="input-label">
+            <Sparkles size={14} /> Vagas Mínimas (Piso — 0 permite esgotar)
+          </label>
+          <input
+            type="number"
+            min="0"
+            max="1000"
+            placeholder="2"
+            value={offer.minSpots !== undefined ? offer.minSpots : 2}
+            onChange={(e) => {
+              const val = parseInt(e.target.value, 10);
+              handleFieldChange('minSpots', Number.isNaN(val) ? 0 : Math.max(0, val));
+            }}
+            className="text-input"
+            data-testid="offer-min-spots-input"
+          />
+        </div>
+
+        <div className="form-group-card full-width">
+          <label className="input-label">
+            <Clock size={14} /> Marcos de Vagas por Minutagem (Opcional)
+          </label>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', marginBottom: '8px' }}>
+            <input type="number" min="0" max="360" className="time-input" value={markMin} onChange={(e) => setMarkMin(e.target.value)} data-testid="input-spot-mark-min" />
+            <span>:</span>
+            <input type="number" min="0" max="59" className="time-input" value={markSec} onChange={(e) => setMarkSec(e.target.value)} data-testid="input-spot-mark-sec" />
+            <input
+              type="number"
+              min="0"
+              max="1000"
+              className="text-input"
+              style={{ width: '130px' }}
+              placeholder="Vagas restantes"
+              value={markSpots}
+              onChange={(e) => setMarkSpots(e.target.value)}
+              autoComplete="off"
+              data-testid="input-spot-mark-value"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                const offsetSeconds = Math.max(0, (parseInt(markMin, 10) || 0) * 60 + Math.min(59, parseInt(markSec, 10) || 0));
+                const spotsVal = Math.max(0, parseInt(markSpots, 10) || 0);
+                const next = [
+                  ...spotsSchedule.filter((m) => Number(m.offset_seconds) !== offsetSeconds),
+                  { id: `sm-${Date.now()}`, offset_seconds: offsetSeconds, spots: spotsVal },
+                ].sort((a, b) => a.offset_seconds - b.offset_seconds);
+                handleFieldChange('spotsSchedule', next);
+              }}
+              data-testid="btn-add-spot-mark"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '8px 12px', borderRadius: '8px', border: 'none', background: '#4f46e5', color: '#ffffff', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer' }}
+            >
+              <Plus size={14} /> Adicionar Marco
+            </button>
+          </div>
+          {spotsSchedule.length === 0 ? (
+            <span style={{ fontSize: '12px', color: '#64748b' }}>
+              Modo ativo: <strong>Automático sincronizado com o pitch</strong> (cai gradualmente de {offer.initialSpots || 15} até {offer.minSpots !== undefined ? offer.minSpots : 2} vagas).
+            </span>
+          ) : (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+              {spotsSchedule.map((m) => (
+                <span key={m.id || m.offset_seconds} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 10px', borderRadius: '999px', background: '#eef2ff', border: '1px solid #c7d2fe', fontSize: '12px', fontWeight: 600, color: '#4338ca' }}>
+                  <span>{String(Math.floor(m.offset_seconds / 60)).padStart(2, '0')}:{String(m.offset_seconds % 60).padStart(2, '0')} → {m.spots} vagas</span>
+                  <button type="button" onClick={() => handleFieldChange('spotsSchedule', spotsSchedule.filter((item) => item !== m))} aria-label="Remover marco" style={{ border: 'none', background: 'transparent', color: '#dc2626', cursor: 'pointer', padding: 0, display: 'inline-flex' }}>
+                    <Trash2 size={12} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="form-group-card">

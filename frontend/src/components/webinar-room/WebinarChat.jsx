@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Send, MessageSquare, ArrowDown, ShieldCheck, PanelRightClose, Lock, CornerDownRight } from 'lucide-react';
 import ChatThreadModal, { CompactReactionsBar } from './ChatThreadModal';
+import ChatStickyAnnouncementBanner from './ChatStickyAnnouncementBanner';
 
 const EMPTY_LIST = [];
 
@@ -88,6 +89,7 @@ export default function WebinarChat({
   onReactMessage,
   onToggleCollapse,
   onRecordedUserMessage,
+  stickyAnnouncement = null,
 }) {
   const [messages, setMessages] = useState([]);
   const [inputMessage, setInputMessage] = useState('');
@@ -297,6 +299,10 @@ export default function WebinarChat({
             <span>Chat Admins</span>
           </button>
         </div>
+      )}
+
+      {!isAdminTab && (
+        <ChatStickyAnnouncementBanner announcement={stickyAnnouncement} currentTime={currentTime} />
       )}
 
       <div

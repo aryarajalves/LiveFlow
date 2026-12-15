@@ -11,6 +11,8 @@ import WebinarRetentionTab from './WebinarRetentionTab';
 import WebinarGeneralTab from './WebinarGeneralTab';
 import WebinarModalTabs from './WebinarModalTabs';
 import WebinarEngagementReplayTab from './WebinarEngagementReplayTab';
+import WebinarWebhooksTab from './WebinarWebhooksTab';
+import WebinarPixelsTab from './WebinarPixelsTab';
 import VideoTranscriptModal from './VideoTranscriptModal';
 import VideoTranscribingModal from './VideoTranscribingModal';
 import TranscribeConfirmModal from './TranscribeConfirmModal';
@@ -31,6 +33,7 @@ export default function WebinarModal({ isOpen, initialData, onSave, onClose }) {
   const [transcribeConfirmOpen, setTranscribeConfirmOpen] = useState(false);
   const [transcriptModalOpen, setTranscriptModalOpen] = useState(false);
   const [videoDurationSec, setVideoDurationSec] = useState(null);
+  const durationEditedManuallyRef = useRef(false);
   const { addToast } = useContext(ToastContext) || { addToast: () => {} };
   const videoUpload = useVideoUpload();
   const isUploadingForThis = Boolean(
@@ -137,16 +140,26 @@ export default function WebinarModal({ isOpen, initialData, onSave, onClose }) {
 
   useEffect(() => {
     setVideoDurationSec(null);
-  }, [formData.videoUrl]);
+    durationEditedManuallyRef.current = false;
+  }, [formData.videoUrl, isOpen]);
 
   const transcriptDurationSec = Array.isArray(formData.videoTranscript) && formData.videoTranscript.length > 0
     ? Math.max(...formData.videoTranscript.map((s) => Number(s.end || s.start || 0)))
     : 0;
   const effectiveVideoDurationSec = videoDurationSec || (transcriptDurationSec > 0 ? Math.round(transcriptDurationSec) : 0);
 
+  useEffect(() => {
+    if (!isOpen || isMeeting || effectiveVideoDurationSec <= 0 || durationEditedManuallyRef.current) return;
+    const autoMinutes = Math.max(1, Math.ceil(effectiveVideoDurationSec / 60));
+    setFormData((prev) => (prev.durationMinutes === autoMinutes ? prev : { ...prev, durationMinutes: autoMinutes }));
+  }, [effectiveVideoDurationSec, isMeeting, isOpen]);
+
   if (!isOpen) return null;
 
   const handleChangeGeneral = (field, value) => {
+    if (field === 'durationMinutes') {
+      durationEditedManuallyRef.current = true;
+    }
     setFormData((prev) => ({
       ...prev,
       [field]: value,
@@ -271,6 +284,7 @@ export default function WebinarModal({ isOpen, initialData, onSave, onClose }) {
                 webinarId={formData.id}
                 pins={formData.retentionPins || []}
                 videoTranscript={formData.videoTranscript || []}
+                videoDurationSec={effectiveVideoDurationSec}
                 onChangePins={(nextPins) => setFormData((prev) => ({ ...prev, retentionPins: nextPins }))}
               />
             )}
@@ -285,6 +299,26 @@ export default function WebinarModal({ isOpen, initialData, onSave, onClose }) {
                 onChangeReplayEnabled={(val) => setFormData((prev) => ({ ...prev, replayEnabled: val }))}
                 onChangeReplayExpiresAt={(val) => setFormData((prev) => ({ ...prev, replayExpiresAt: val }))}
                 onChangeEngagementConfig={(cfg) => setFormData((prev) => ({ ...prev, engagementConfig: cfg }))}
+              />
+            )}
+            {activeTab === 'webhooks' && !isMeeting && (
+              <WebinarWebhooksTab
+                webinarId={formData.id}
+                webinarTitle={formData.title}
+                webinarSlug={formData.slug}
+                webhookConfig={formData.webhookConfig}
+                onChangeWebhookConfig={(cfg) => setFormData((prev) => ({ ...prev, webhookConfig: cfg }))}
+              />
+            )}
+            {activeTab === 'pixels' && !isMeeting && (
+              <WebinarPixelsTab
+                trackingPixels={formData.engagementConfig?.tracking_pixels}
+                onChangeTrackingPixels={(nextPixels) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    engagementConfig: { ...(prev.engagementConfig || {}), tracking_pixels: nextPixels },
+                  }))
+                }
               />
             )}
             {activeTab === 'chat_history' && (isMeeting || isEditing) && (

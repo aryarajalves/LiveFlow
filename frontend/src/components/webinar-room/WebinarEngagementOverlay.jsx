@@ -86,7 +86,9 @@ export default function WebinarEngagementOverlay({
     (p) => p && Number(currentTime) >= Number(p.offset_seconds || 0) && !dismissedPolls[p.id]
   );
   const activePoll = activePollRaw ? (pollUpdates[activePollRaw.id] || activePollRaw) : null;
-  const visibleHandouts = handouts.filter((h) => h && Number(currentTime) >= Number(h.offset_seconds || 0) && /^https?:\/\//i.test(h.url || ''));
+  const visibleHandouts = handouts.filter(
+    (h) => h && Number(currentTime) >= Number(h.offset_seconds || 0) && (/^https?:\/\//i.test(h.url || '') || String(h.url || '').startsWith('/api/v1/webinars/public/handouts/'))
+  );
 
   const handleVote = async (pollId, optionId) => {
     if (votedPolls[pollId] || !slug) return;
@@ -163,7 +165,7 @@ export default function WebinarEngagementOverlay({
       )}
 
       {/* Barra de reações + Materiais */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '10px 14px', background: 'rgba(15, 23, 42, 0.92)', borderTop: '1px solid rgba(148, 163, 184, 0.2)' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '10px 14px', background: 'rgba(15, 23, 42, 0.92)', border: '1px solid rgba(148, 163, 184, 0.22)', borderRadius: '10px' }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
           {visibleHandouts.map((h) => (
             <a
@@ -171,6 +173,7 @@ export default function WebinarEngagementOverlay({
               href={h.url}
               target="_blank"
               rel="noopener noreferrer"
+              download
               data-testid={`handout-download-${h.id}`}
               style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 11px', borderRadius: '8px', background: 'rgba(79, 70, 229, 0.22)', border: '1px solid rgba(129, 140, 248, 0.45)', color: '#e0e7ff', fontSize: '12px', fontWeight: 600, textDecoration: 'none' }}
             >
@@ -181,6 +184,7 @@ export default function WebinarEngagementOverlay({
 
         {reactionsEnabled && (
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', marginLeft: 'auto' }} data-testid="floating-reactions-bar">
+            <span style={{ fontSize: '12px', color: '#94a3b8', fontWeight: 600 }}>Reagir:</span>
             {REACTION_EMOJIS.map((emoji) => (
               <button
                 key={emoji}
