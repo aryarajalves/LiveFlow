@@ -69,6 +69,10 @@ class Settings(BaseSettings):
     OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "")
     OPENAI_CHAT_MODEL: str = os.getenv("OPENAI_CHAT_MODEL", "gpt-4o-mini")
 
+    # Worker dedicado (desativa o scheduler dentro da API quando o container worker está ativo)
+    ENABLE_IN_PROCESS_SCHEDULER: bool = os.getenv("ENABLE_IN_PROCESS_SCHEDULER", "false").strip().lower() in ("1", "true", "yes", "on")
+    WORKER_POLL_INTERVAL_SECONDS: int = int(os.getenv("WORKER_POLL_INTERVAL_SECONDS", "30"))
+
     @property
     def CORS_ORIGINS(self) -> list[str]:
         """Lista de origens do frontend autorizadas no CORS."""

@@ -7,7 +7,7 @@ services:
   # =========================================================================
   backend:
     # Imagem Docker publicada do backend (ajuste para o seu registry/tag)
-    image: aryalvesfernandes/hotwebinar:backend-1.0.1
+    image: aryalvesfernandes/hotwebinar:backend-1.0.2
     # Configura o Hostname para persistência e identificação no Swarm
     hostname: "{{.Service.Name}}.{{.Task.Slot}}"
     # Comando de produção (sem --reload)
@@ -76,6 +76,10 @@ services:
       # [OPCIONAL / RECOMENDADO] OpenAI API (Transcrição Whisper, Roteiro IA, Etapas de Retenção e Chuva de Palmas)
       - OPENAI_API_KEY=
       - OPENAI_CHAT_MODEL=gpt-4o-mini
+
+      # [OPCIONAL] Worker dedicado (mantém o scheduler desativado na API principal)
+      - ENABLE_IN_PROCESS_SCHEDULER=false
+      - WORKER_POLL_INTERVAL_SECONDS=30
     deploy:
       # Configura o modo de deploy do backend
       mode: replicated
@@ -106,16 +110,166 @@ services:
         - traefik.http.services.liveflow-backend.loadbalancer.passHostHeader=true
 
   # =========================================================================
+  # Serviço do Worker (Agendador APScheduler, Backups Automáticos e Jobs)
+  # =========================================================================
+  worker:
+    # Imagem Docker publicada do backend reutilizada pelo worker com comando dedicado
+    image: aryalvesfernandes/hotwebinar:backend-1.0.2
+    # Configura o Hostname para persistência e identificação no Swarm
+    hostname: "{{.Service.Name}}.{{.Task.Slot}}"
+    # Comando dedicado do worker em segundo plano
+    command: python -m app.worker
+    # Configura a rede do serviço
+    networks:
+      - network_swarm_public
+    # Volume compartilhado para fallback local de backups caso B2 esteja offline
+    volumes:
+      - liveflow_backups_local:/app/backups_local
+    environment:
+      # Identificação e prefixo da API
+      - PROJECT_NAME=
+      - API_V1_STR=
+      # [OBRIGATÓRIO] URL oficial do Frontend autorizada no CORS (ex: https://live.aryaraj.shop)
+      - FRONTEND_URL=https://live.aryaraj.shop
+
+      # [OBRIGATÓRIO] Conexão com o PostgreSQL já existente no servidor
+      - DATABASE_URL=
+      # [OPCIONAL] Tamanho do pool base e overflow do SQLAlchemy
+      - DB_POOL_SIZE=
+      - DB_MAX_OVERFLOW=
+      # [OPCIONAL] PgBouncer como pooler na frente do PostgreSQL (USE_PGBOUNCER=true para ativar)
+      - USE_PGBOUNCER=false
+      - PGBOUNCER_DATABASE_URL=
+
+      # [OBRIGATÓRIO] Segurança JWT (gere chaves aleatórias fortes em produção)
+      - SECRET_KEY=
+      - ACCESS_TOKEN_EXPIRE_MINUTES=
+      # [OBRIGATÓRIO] Pepper secreto do servidor para Argon2id + HMAC-SHA256
+      - SECURITY_PASSWORD_PEPPER=
+
+      # [OBRIGATÓRIO] Credenciais iniciais do Super Admin
+      - SUPERADMIN_NAME=
+      - SUPERADMIN_EMAIL=
+      - SUPERADMIN_PASSWORD=
+
+      # [OPCIONAL] Brevo (Envio de e-mails transacionais via API REST)
+      - BREVO_API_KEY=
+      - BREVO_SENDER_EMAIL=
+      - BREVO_SENDER_NAME=
+
+      # [OPCIONAL / RECOMENDADO] Backblaze B2 / AWS S3 (Vídeos, Gravações e Backups)
+      - BACKBLAZE_ENDPOINT_URL=
+      - BACKBLAZE_KEY_ID=
+      - BACKBLAZE_APPLICATION_KEY=
+      - BACKBLAZE_BUCKET_NAME=
+      - BACKBLAZE_CDN_URL=
+
+      # Aliases compatíveis do Backblaze B2 e pastas de destino
+      - B2_ENDPOINT_URL=
+      - B2_KEY_ID=
+      - B2_APPLICATION_KEY=
+      - B2_BUCKET_NAME=
+      - B2_FOLDER=
+      - B2_VIDEOS_FOLDER=
+      - B2_RETENTION_MAX=
+
+      # [OPCIONAL] LiveKit SFU (para reuniões com 100+ participantes no LiveFlow Meet)
+      # Se ficar vazio, utiliza automaticamente o fallback WebRTC P2P
+      - LIVEKIT_URL=
+      - LIVEKIT_API_KEY=
+      - LIVEKIT_API_SECRET=
+
+      # [OPCIONAL / RECOMENDADO] OpenAI API (Transcrição Whisper, Roteiro IA, Etapas de Retenção e Chuva de Palmas)
+      - OPENAI_API_KEY=
+      - OPENAI_CHAT_MODEL=gpt-4o-mini
+
+      # [OPCIONAL] Worker dedicado (mantém o scheduler desativado na API principal)
+      - ENABLE_IN_PROCESS_SCHEDULER=false
+      - WORKER_POLL_INTERVAL_SECONDS=30
+    deploy:
+      mode: replicated
+      # Mantenha sempre 1 réplica para evitar execução duplicada do agendador
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512M
+
+  # =========================================================================
   # Serviço do Frontend (React + Nginx SPA)
   # =========================================================================
   frontend:
     # Imagem Docker publicada do frontend (ajuste para o seu registry/tag)
-    image: aryalvesfernandes/hotwebinar:frontend-1.0.1
+    image: aryalvesfernandes/hotwebinar:frontend-1.0.2
     # Configura o Hostname para identificação no Swarm
     hostname: "{{.Service.Name}}.{{.Task.Slot}}"
     # Configura a rede do serviço
     networks:
       - network_swarm_public
+    environment:
+      # Identificação e prefixo da API
+      - PROJECT_NAME=
+      - API_V1_STR=
+      # [OBRIGATÓRIO] URL oficial do Frontend autorizada no CORS (ex: https://live.aryaraj.shop)
+      - FRONTEND_URL=https://live.aryaraj.shop
+
+      # [OBRIGATÓRIO] Conexão com o PostgreSQL já existente no servidor
+      - DATABASE_URL=
+      # [OPCIONAL] Tamanho do pool base e overflow do SQLAlchemy
+      - DB_POOL_SIZE=
+      - DB_MAX_OVERFLOW=
+      # [OPCIONAL] PgBouncer como pooler na frente do PostgreSQL (USE_PGBOUNCER=true para ativar)
+      - USE_PGBOUNCER=false
+      - PGBOUNCER_DATABASE_URL=
+
+      # [OBRIGATÓRIO] Segurança JWT (gere chaves aleatórias fortes em produção)
+      - SECRET_KEY=
+      - ACCESS_TOKEN_EXPIRE_MINUTES=
+      # [OBRIGATÓRIO] Pepper secreto do servidor para Argon2id + HMAC-SHA256
+      - SECURITY_PASSWORD_PEPPER=
+
+      # [OBRIGATÓRIO] Credenciais iniciais do Super Admin
+      - SUPERADMIN_NAME=
+      - SUPERADMIN_EMAIL=
+      - SUPERADMIN_PASSWORD=
+
+      # [OPCIONAL] Brevo (Envio de e-mails transacionais via API REST)
+      - BREVO_API_KEY=
+      - BREVO_SENDER_EMAIL=
+      - BREVO_SENDER_NAME=
+
+      # [OPCIONAL / RECOMENDADO] Backblaze B2 / AWS S3 (Vídeos, Gravações e Backups)
+      - BACKBLAZE_ENDPOINT_URL=
+      - BACKBLAZE_KEY_ID=
+      - BACKBLAZE_APPLICATION_KEY=
+      - BACKBLAZE_BUCKET_NAME=
+      - BACKBLAZE_CDN_URL=
+
+      # Aliases compatíveis do Backblaze B2 e pastas de destino
+      - B2_ENDPOINT_URL=
+      - B2_KEY_ID=
+      - B2_APPLICATION_KEY=
+      - B2_BUCKET_NAME=
+      - B2_FOLDER=
+      - B2_VIDEOS_FOLDER=
+      - B2_RETENTION_MAX=
+
+      # [OPCIONAL] LiveKit SFU (para reuniões com 100+ participantes no LiveFlow Meet)
+      # Se ficar vazio, utiliza automaticamente o fallback WebRTC P2P
+      - LIVEKIT_URL=
+      - LIVEKIT_API_KEY=
+      - LIVEKIT_API_SECRET=
+
+      # [OPCIONAL / RECOMENDADO] OpenAI API (Transcrição Whisper, Roteiro IA, Etapas de Retenção e Chuva de Palmas)
+      - OPENAI_API_KEY=
+      - OPENAI_CHAT_MODEL=gpt-4o-mini
+
+      # [OPCIONAL] Worker dedicado (mantém o scheduler desativado na API principal)
+      - ENABLE_IN_PROCESS_SCHEDULER=false
+      - WORKER_POLL_INTERVAL_SECONDS=30
     deploy:
       # Configura o modo de deploy do frontend
       mode: replicated

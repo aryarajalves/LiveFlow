@@ -13,7 +13,7 @@ from app.models.infrastructure import SystemAlertConfig, SystemPeakMetric, Syste
 from app.models.system_audit import SystemHealthAudit
 from app.models.webinar import Webinar, WebinarChatMessage, WebinarOffer, WebinarAttendee
 from app.api.v1.api import api_router
-from app.services.scheduler import setup_scheduler, scheduler
+from app.services.scheduler import is_in_process_scheduler_enabled, scheduler, setup_scheduler
 
 def init_superadmin():
     db: Session = SessionLocal()
@@ -99,8 +99,12 @@ async def lifespan(app: FastAPI):
 
     # Seed initial superadmin from env
     init_superadmin()
-    # Inicializa agendador de backup automático em background
-    setup_scheduler()
+    # Inicializa agendador apenas quando configurado para rodar no processo da API
+    # (em ambientes com serviço worker dedicado, o container worker assume o APScheduler)
+    if is_in_process_scheduler_enabled():
+        setup_scheduler()
+    else:
+        logger.info("Scheduler em processo da API desativado (delegado ao serviço worker dedicado).")
     yield
     # Finaliza scheduler se estiver rodando
     if scheduler.running:

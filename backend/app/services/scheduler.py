@@ -1,6 +1,7 @@
 """
 Agendador de Tarefas em Background (APScheduler) para Execução Periódica de Backups.
 """
+import os
 from datetime import datetime, timedelta, timezone
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.interval import IntervalTrigger
@@ -11,6 +12,23 @@ from app.models.backup import BackupSchedule
 from app.services.backup_service import create_backup_record
 
 scheduler = BackgroundScheduler(timezone="UTC")
+
+
+def is_in_process_scheduler_enabled() -> bool:
+    """Retorna True se o scheduler deve rodar dentro do processo da API."""
+    return os.getenv("ENABLE_IN_PROCESS_SCHEDULER", "false").strip().lower() in ("1", "true", "yes", "on")
+
+
+def get_backup_schedule_fingerprint() -> tuple | None:
+    """Retorna assinatura (is_active, frequency) do agendamento salvo no banco."""
+    db = SessionLocal()
+    try:
+        schedule = db.query(BackupSchedule).first()
+        if not schedule:
+            return None
+        return (bool(schedule.is_active), str(schedule.frequency or "6h"))
+    finally:
+        db.close()
 
 def parse_frequency_to_timedelta(freq_str: str) -> timedelta:
     """Converte '1h', '6h', '12h', '24h', '7d' em timedelta."""

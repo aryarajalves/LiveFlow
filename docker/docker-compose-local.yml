@@ -30,11 +30,29 @@ services:
         condition: service_healthy
     env_file:
       - ../backend/.env
+    environment:
+      ENABLE_IN_PROCESS_SCHEDULER: "false"
     ports:
       - "9080:8000"
     volumes:
       - ../backend:/app
       - /var/run/docker.sock:/var/run/docker.sock:ro
+
+  worker:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile.worker
+    container_name: hotwebina-worker
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - ../backend/.env
+    environment:
+      WORKER_POLL_INTERVAL_SECONDS: "30"
+    volumes:
+      - ../backend:/app
 
   frontend:
     build:
@@ -44,6 +62,8 @@ services:
     restart: unless-stopped
     depends_on:
       - backend
+    env_file:
+      - ../backend/.env
     ports:
       - "7080:80"
     volumes:

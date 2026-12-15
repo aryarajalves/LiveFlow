@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status,
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.logger import logger
 from app.models.user import User
 from app.models.backup import BackupHistory, BackupSchedule
 from app.api.v1.endpoints.users import require_superadmin
@@ -23,7 +24,11 @@ from app.schemas.backup import (
 from app.schemas.user import BulkDeleteRequest
 from app.services.storage import check_b2_connection, download_backup_file, delete_backup_file, rename_backup_file
 from app.services.backup_service import create_backup_record, restore_db_dump
-from app.services.scheduler import setup_scheduler, parse_frequency_to_timedelta
+from app.services.scheduler import (
+    is_in_process_scheduler_enabled,
+    parse_frequency_to_timedelta,
+    setup_scheduler,
+)
 
 router = APIRouter(prefix="/backups", tags=["Backups"])
 
@@ -308,7 +313,11 @@ def update_schedule(
     db.commit()
     db.refresh(schedule)
 
-    # Reconfigura o scheduler em background
-    setup_scheduler()
+    # Reconfigura o scheduler em processo apenas se habilitado na API
+    # (caso contrário, o serviço worker dedicado sincroniza a mudança pelo banco)
+    if is_in_process_scheduler_enabled():
+        setup_scheduler()
+    else:
+        logger.info("Agendamento de backup atualizado no banco; o serviço worker dedicado sincronizará automaticamente.")
 
     return schedule
