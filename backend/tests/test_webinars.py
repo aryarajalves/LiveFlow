@@ -376,7 +376,7 @@ def test_register_lead_and_list_with_idor():
     assert reg_res.status_code == 201
     lead_data = reg_res.json()
     assert lead_data["name"] == "Maria Silva"
-    assert lead_data["phone"] == "(11) 98765-4321"
+    assert lead_data["phone"] == "(11)98765-4321"
     assert lead_data["email"] == "maria.silva@exemplo.com"
     assert lead_data["webinar_id"] == webinar_id
 

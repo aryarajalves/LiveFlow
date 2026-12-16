@@ -3,7 +3,7 @@
 Plataforma de webinars perpétuos e lives simuladas (Evergreen & Just-in-Time), reuniões ao vivo WebRTC, **FastAPI (Backend)**, **React + Vite (Frontend)**, banco de dados **PostgreSQL**, integração de **Backups em Nuvem (Backblaze B2 / S3)** e **Gerenciamento de Logs de Contêineres** orquestrados via **Docker**.
 
 - **Repositório Oficial:** `https://github.com/aryarajalves/LiveFlow.git`
-- **Versão Corrente:** `1.0.3`
+- **Versão Corrente:** `1.0.4`
 
 ---
 

@@ -53,6 +53,10 @@ export default function useRecordingsWebSocket({
               recording_id: data.recording_id,
               title: data.title || 'Gravação da Reunião',
               recorded_by: data.recorded_by || 'Host',
+              progress_percent: typeof data.progress_percent === 'number' ? data.progress_percent : null,
+              current_part: data.current_part || null,
+              total_parts: data.total_parts || null,
+              elapsed_seconds: typeof data.elapsed_seconds === 'number' ? data.elapsed_seconds : null,
             });
           } else if (data.type === 'recording_upload_failed') {
             setUploadingRecording(null);

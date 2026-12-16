@@ -382,3 +382,94 @@
     transform: translateY(-210px) scale(0.92);
   }
 }
+
+/* Responsividade Mobile para o LiveFlow Meet (estilo Google Meet App) */
+@media (max-width: 768px) {
+  .live-meeting-container {
+    min-height: 54dvh;
+    overflow-x: hidden;
+  }
+
+  .live-meeting-topbar {
+    padding: 8px 10px !important;
+    gap: 6px !important;
+    flex-wrap: nowrap !important;
+    min-height: 46px;
+  }
+
+  .meeting-indicator {
+    gap: 6px !important;
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  .meeting-live-badge {
+    display: none !important;
+  }
+
+  .meeting-room-name {
+    font-size: 13px !important;
+    max-width: 115px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .live-meeting-actions {
+    gap: 6px !important;
+    flex-shrink: 0;
+  }
+
+  .btn-meeting-action {
+    padding: 6px 8px !important;
+    min-width: 34px;
+    height: 34px;
+    justify-content: center;
+  }
+
+  .btn-meeting-action span {
+    display: none !important;
+  }
+
+  .meet-stage-area {
+    min-height: 220px;
+    flex: 1;
+  }
+
+  .meet-grid-stage {
+    grid-template-columns: minmax(0, 1fr) !important;
+    padding: 8px !important;
+    gap: 8px !important;
+    min-height: 210px;
+  }
+
+  .meet-participant-tile {
+    min-height: 200px !important;
+    aspect-ratio: 16 / 9;
+  }
+
+  .meet-bottom-dock {
+    width: auto !important;
+    max-width: calc(100vw - 12px) !important;
+    margin: 4px auto 8px !important;
+    padding: 5px 6px !important;
+    gap: 4px !important;
+    flex-wrap: nowrap !important;
+    justify-content: center !important;
+    border-radius: 16px !important;
+  }
+
+  .meet-dock-btn {
+    height: 32px !important;
+    width: 32px !important;
+    min-width: 32px !important;
+    padding: 0 !important;
+    border-radius: 9999px !important;
+    flex-shrink: 0;
+  }
+
+  .meet-dock-btn > span:not(.dock-hand-notify-dot) {
+    display: none !important;
+  }
+}

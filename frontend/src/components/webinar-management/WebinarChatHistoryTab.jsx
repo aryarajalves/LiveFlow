@@ -132,14 +132,14 @@ export default function WebinarChatHistoryTab({ webinarId, webinarSlug, pageSize
         const dt = formatBrasiliaDateTime(m.timestamp);
         const safeText = `"${String(m.text || '').replace(/"/g, '""')}"`;
         const safeAuthor = `"${String(m.authorName || '').replace(/"/g, '""')}"`;
-        return `${channelTab},${dt},${safeAuthor},"${m.authorPhone || ''}",${safeText},"${m.parentId || ''}"`;
+        return `${channelTab},${dt},${safeAuthor},"${String(m.authorPhone || '').replace(/\s+/g, '')}",${safeText},"${m.parentId || ''}"`;
       });
       content = header + rows.join('\n');
     } else {
       content = filteredList
         .map((m) => {
           const dt = formatBrasiliaDateTime(m.timestamp);
-          const phone = m.authorPhone ? ` (${m.authorPhone})` : '';
+          const phone = m.authorPhone ? ` (${String(m.authorPhone).replace(/\s+/g, '')})` : '';
           const prefix = m.parentId ? '  ↳ [Resposta] ' : '';
           return `${prefix}[${dt}] ${m.authorName}${phone}: ${m.text}`;
         })

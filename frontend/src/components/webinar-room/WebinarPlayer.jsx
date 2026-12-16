@@ -17,7 +17,38 @@ export default function WebinarPlayer({
   const [isPlaying, setIsPlaying] = useState(false);
   const [audioUnlocked, setAudioUnlocked] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [controlsVisible, setControlsVisible] = useState(false);
   const [videoError, setVideoError] = useState(null);
+  const hideControlsTimerRef = useRef(null);
+
+  const revealControls = () => {
+    setControlsVisible(true);
+    if (hideControlsTimerRef.current) {
+      window.clearTimeout(hideControlsTimerRef.current);
+    }
+    hideControlsTimerRef.current = window.setTimeout(() => {
+      setControlsVisible(false);
+    }, 3000);
+  };
+
+  useEffect(() => {
+    const onFsChange = () => {
+      const active = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+      setIsFullscreen(active);
+      if (!active) {
+        try {
+          window.screen?.orientation?.unlock?.();
+        } catch {}
+      }
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    document.addEventListener('webkitfullscreenchange', onFsChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      document.removeEventListener('webkitfullscreenchange', onFsChange);
+      if (hideControlsTimerRef.current) window.clearTimeout(hideControlsTimerRef.current);
+    };
+  }, []);
 
   const activeVideoUrl = videoUrl || DEFAULT_DEMO_VIDEO;
 
@@ -131,12 +162,39 @@ export default function WebinarPlayer({
 
   const toggleFullscreen = (e) => {
     e.stopPropagation();
+    revealControls();
     if (!containerRef.current) return;
 
-    if (!document.fullscreenElement) {
-      containerRef.current.requestFullscreen().then(() => setIsFullscreen(true)).catch(() => {});
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    if (!fsEl) {
+      const reqFs = containerRef.current.requestFullscreen || containerRef.current.webkitRequestFullscreen;
+      if (typeof reqFs === 'function') {
+        Promise.resolve(reqFs.call(containerRef.current))
+          .then(() => {
+            setIsFullscreen(true);
+            try {
+              const lockPromise = window.screen?.orientation?.lock?.('landscape');
+              if (lockPromise && typeof lockPromise.catch === 'function') lockPromise.catch(() => {});
+            } catch {}
+          })
+          .catch(() => {});
+      } else if (videoRef.current && typeof videoRef.current.webkitEnterFullscreen === 'function') {
+        try {
+          videoRef.current.webkitEnterFullscreen();
+        } catch {}
+      }
     } else {
-      document.exitFullscreen().then(() => setIsFullscreen(false)).catch(() => {});
+      const exitFs = document.exitFullscreen || document.webkitExitFullscreen;
+      if (typeof exitFs === 'function') {
+        Promise.resolve(exitFs.call(document))
+          .then(() => {
+            setIsFullscreen(false);
+            try {
+              window.screen?.orientation?.unlock?.();
+            } catch {}
+          })
+          .catch(() => {});
+      }
     }
   };
 
@@ -155,9 +213,12 @@ export default function WebinarPlayer({
   return (
     <div
       ref={containerRef}
-      className="webinar-player-wrapper"
+      className={`webinar-player-wrapper ${isFullscreen ? 'is-fullscreen' : ''}`}
       data-testid="webinar-player-container"
       onContextMenu={(e) => e.preventDefault()}
+      onClick={revealControls}
+      onTouchStart={revealControls}
+      onMouseMove={revealControls}
     >
       <video
         ref={videoRef}
@@ -247,7 +308,7 @@ export default function WebinarPlayer({
       )}
 
       {/* Barra de Controles Segura */}
-      <div className="safe-player-controls" data-testid="safe-player-controls">
+      <div className={`safe-player-controls ${controlsVisible ? 'is-visible' : ''}`} data-testid="safe-player-controls">
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <button
             type="button"

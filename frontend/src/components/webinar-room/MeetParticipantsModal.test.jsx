@@ -135,7 +135,7 @@ describe('MeetParticipantsModal Component', () => {
     );
 
     expect(screen.getByTestId('btn-toggle-admin-peer-1')).toBeInTheDocument();
-    expect(screen.getByTestId('participant-phone-peer-1')).toHaveTextContent('(11) 99999-0001');
+    expect(screen.getByTestId('participant-phone-peer-1')).toHaveTextContent('(11)99999-0001');
     fireEvent.click(screen.getByText('Convidado 1'));
     expect(screen.getByTestId('meet-mod-confirm-modal')).toBeInTheDocument();
     expect(onPromoteAdmin).not.toHaveBeenCalled();

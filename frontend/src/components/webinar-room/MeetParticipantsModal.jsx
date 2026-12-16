@@ -173,7 +173,7 @@ export default function MeetParticipantsModal({
               {waitingPeers.map((wp) => (
                 <div key={`wait-${wp.peer_id}`} className="hand-item" data-testid={`waiting-peer-${wp.peer_id}`}>
                   <span className="hand-participant-name">
-                    {wp.user_name} {wp.phone ? `(${wp.phone})` : ''}
+                    {wp.user_name} {wp.phone ? `(${String(wp.phone).replace(/\s+/g, '')})` : ''}
                   </span>
                   <div style={{ display: 'flex', gap: '6px' }}>
                     {onAdmitWaitingPeer && (
@@ -284,7 +284,7 @@ export default function MeetParticipantsModal({
                       <div className="participant-tags">
                         {canModerate && p.phone && (
                           <span className="tag-phone" data-testid={`participant-phone-${p.id}`}>
-                            📱 {p.phone}
+                            📱 {String(p.phone).replace(/\s+/g, '')}
                           </span>
                         )}
                         {p.isAdmin && (

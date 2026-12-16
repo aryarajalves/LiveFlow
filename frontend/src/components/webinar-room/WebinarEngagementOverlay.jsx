@@ -169,7 +169,11 @@ export default function WebinarEngagementOverlay({
         <div
           data-testid="handouts-spotlight-card"
           style={{
-            padding: '14px 16px',
+            width: '100%',
+            maxWidth: '100%',
+            minWidth: 0,
+            boxSizing: 'border-box',
+            padding: '12px 14px',
             background: 'linear-gradient(135deg, rgba(30, 41, 59, 0.96) 0%, rgba(49, 46, 129, 0.45) 100%)',
             border: '1px solid rgba(129, 140, 248, 0.55)',
             borderRadius: '12px',
@@ -213,8 +217,13 @@ export default function WebinarEngagementOverlay({
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  gap: '12px',
-                  padding: '10px 14px',
+                  flexWrap: 'wrap',
+                  gap: '10px',
+                  width: '100%',
+                  maxWidth: '100%',
+                  minWidth: 0,
+                  boxSizing: 'border-box',
+                  padding: '10px 12px',
                   borderRadius: '10px',
                   background: 'rgba(15, 23, 42, 0.85)',
                   border: '1px solid rgba(129, 140, 248, 0.4)',
@@ -222,11 +231,11 @@ export default function WebinarEngagementOverlay({
                   textDecoration: 'none',
                 }}
               >
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: '1 1 160px' }}>
                   <span style={{ width: '32px', height: '32px', borderRadius: '8px', background: 'rgba(79, 70, 229, 0.35)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: '#c7d2fe' }}>
                     <FileDown size={16} />
                   </span>
-                  <span style={{ fontSize: '13.5px', fontWeight: 700, color: '#f8fafc', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  <span style={{ fontSize: '13px', fontWeight: 700, color: '#f8fafc', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
                     {h.title}
                   </span>
                 </div>

@@ -260,7 +260,7 @@ def calculate_webinar_retention_metrics(
                 {
                     "id": row.id,
                     "name": row.name,
-                    "phone": row.phone,
+                    "phone": "".join(str(row.phone or "").split()),
                     "email": row.email or "",
                     "watch_time_seconds": int(max_watch_time or 0),
                     "clicked_offer": bool(clicked_offer_flag),

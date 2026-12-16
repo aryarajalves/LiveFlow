@@ -271,7 +271,7 @@ export default function MeetPreJoinScreen({ slug = 'vendas-automaticas', webinar
       return;
     }
 
-    const formattedPhone = `+${selectedDdi} ${cleanPhone}`;
+    const formattedPhone = `+${selectedDdi}${cleanPhone.replace(/\s+/g, '')}`;
 
     setSubmitting(true);
     try {

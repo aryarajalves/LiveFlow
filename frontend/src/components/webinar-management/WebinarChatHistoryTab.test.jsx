@@ -77,7 +77,23 @@ describe('WebinarChatHistoryTab (Mensagens Reais, Minutagem e Moderador)', () =>
     expect(screen.getByTestId('btn-history-tab-general')).toHaveTextContent('Chat Geral (1)');
     expect(screen.getByTestId('chat-history-page-indicator')).toHaveTextContent('Página 1 de 1 · 1 registro(s)');
     expect(screen.getByTestId('chat-history-scroll-list')).not.toContainElement(screen.getByTestId('chat-history-page-indicator'));
+
+    // Respostas não devem aparecer inline de primeira; aparecem no popup ao clicar em Ver resposta
+    expect(screen.queryByTestId('history-reply-moderator-rep-1')).not.toBeInTheDocument();
+    const viewRepliesBtn = screen.getByTestId('btn-view-replies-msg-1');
+    expect(viewRepliesBtn).toHaveTextContent('Ver resposta (1)');
+    fireEvent.click(viewRepliesBtn);
+
+    expect(screen.getByTestId('history-replies-modal')).toBeInTheDocument();
     expect(screen.getByTestId('history-reply-moderator-rep-1')).toHaveStyle({ background: 'rgb(239, 246, 255)' });
+
+    // Clicar no backdrop não fecha o popup
+    fireEvent.click(screen.getByTestId('history-replies-modal-backdrop'));
+    expect(screen.getByTestId('history-replies-modal')).toBeInTheDocument();
+
+    // Fecha pelo botão explícito
+    fireEvent.click(screen.getByTestId('btn-close-history-replies'));
+    expect(screen.queryByTestId('history-replies-modal')).not.toBeInTheDocument();
 
     // Testar popup de confirmação no + Usar no Roteiro
     fireEvent.click(screen.getByTestId('btn-promote-msg-msg-1'));

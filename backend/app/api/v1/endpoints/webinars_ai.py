@@ -89,6 +89,8 @@ def ai_generate_chat_script(
                 transcript=transcript,
                 message_count=payload.message_count,
                 female_percentage=payload.female_percentage,
+                audience_countries=[c.model_dump() for c in payload.audience_countries] if payload.audience_countries else None,
+                include_replies=payload.include_replies,
                 presenter_name=payload.presenter_name or "",
                 admin_names=payload.admin_names or "",
                 reference_names=payload.reference_names or "",

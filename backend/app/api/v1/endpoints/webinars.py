@@ -397,11 +397,11 @@ def capture_public_audience_chat_message(
         payload={
             "type": "chat_message",
             "user_name": payload.author_name.strip(),
-            "phone": (payload.author_phone or "").strip(),
+            "phone": "".join((payload.author_phone or "").split()),
             "text": payload.text.strip(),
             "video_offset_seconds": payload.video_offset_seconds,
         },
-        default_phone=(payload.author_phone or "").strip(),
+        default_phone="".join((payload.author_phone or "").split()),
     )
     if not saved:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Webinar não encontrado.")
@@ -688,7 +688,7 @@ def register_webinar_attendee(
     attendee = WebinarAttendee(
         webinar_id=webinar.id,
         name=payload.name.strip(),
-        phone=payload.phone.strip(),
+        phone="".join(payload.phone.split()),
         email=payload.email.strip().lower() if payload.email else None,
         session_type=webinar.schedule_type or "just_in_time",
         utm_source=payload.utm_source,

@@ -52,10 +52,10 @@ describe('WebinarAttendeesTab (Aba de Inscritos / Leads Coletados)', () => {
 
     expect(await screen.findByTestId('attendees-table')).toBeInTheDocument();
     expect(screen.getByText('João Silva')).toBeInTheDocument();
-    expect(screen.getByText('+55 (11) 98765-4321')).toBeInTheDocument();
+    expect(screen.getByText('+55(11)98765-4321')).toBeInTheDocument();
     expect(screen.getByText('joao@email.com')).toBeInTheDocument();
     expect(screen.getByText('Maria Fernandes')).toBeInTheDocument();
-    expect(screen.getByText('+351 912345678')).toBeInTheDocument();
+    expect(screen.getByText('+351912345678')).toBeInTheDocument();
     expect(screen.getByText('Total de Inscritos:')).toHaveTextContent('2');
     // 2026-11-11T14:30:00Z em Horário de Brasília (UTC-3) = 11/11/2026, 11:30
     expect(screen.getByText(/11\/11\/2026.*11:30/)).toBeInTheDocument();
@@ -117,7 +117,7 @@ describe('WebinarAttendeesTab (Aba de Inscritos / Leads Coletados)', () => {
     render(<WebinarAttendeesTab webinarId="offline" webinarSlug="teste-live" />);
 
     expect(await screen.findByText('Lead Local')).toBeInTheDocument();
-    expect(screen.getByText('+55 (21) 99999-0000')).toBeInTheDocument();
+    expect(screen.getByText('+55(21)99999-0000')).toBeInTheDocument();
     expect(screen.getByText('offline@teste.com')).toBeInTheDocument();
   });
 
@@ -171,7 +171,7 @@ describe('WebinarAttendeesTab (Aba de Inscritos / Leads Coletados)', () => {
     expect(screen.queryByText('Lead 1')).not.toBeInTheDocument();
   });
 
-  it('exibe múltiplos acessos agrupados com botão Ver todos quando houver mais de 3 datas', async () => {
+  it('exibe apenas o último acesso na tabela e abre popup centralizado ao clicar em Ver mais', async () => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -203,11 +203,25 @@ describe('WebinarAttendeesTab (Aba de Inscritos / Leads Coletados)', () => {
     render(<WebinarAttendeesTab webinarId={1} webinarSlug="teste-live" />);
 
     expect(await screen.findByTestId('attendee-access-count-0')).toHaveTextContent('5 acessos');
-    expect(screen.getByText(/14\/12\/2026.*11:06/)).toBeInTheDocument();
+    expect(screen.getByTestId('attendee-last-access-0')).toHaveTextContent(/14\/12\/2026.*11:06/);
+    // Apenas o último acesso aparece na tabela; acessos anteriores ficam no popup
+    expect(screen.queryByText(/14\/12\/2026.*09:53/)).not.toBeInTheDocument();
     expect(screen.queryByText(/14\/12\/2026.*09:09/)).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('btn-toggle-history-0'));
-    expect(await screen.findByText(/14\/12\/2026.*09:09/)).toBeInTheDocument();
-    expect(screen.getByTestId('btn-toggle-history-0')).toHaveTextContent('Ocultar');
+    const verMaisBtn = screen.getByTestId('btn-toggle-history-0');
+    expect(verMaisBtn).toHaveTextContent('Ver mais');
+    fireEvent.click(verMaisBtn);
+
+    expect(await screen.findByTestId('attendee-history-modal')).toBeInTheDocument();
+    expect(screen.getByTestId('attendee-history-item-0')).toHaveTextContent(/14\/12\/2026.*11:06/);
+    expect(screen.getByTestId('attendee-history-item-4')).toHaveTextContent(/14\/12\/2026.*09:09/);
+
+    // Não fecha ao clicar fora (backdrop)
+    fireEvent.click(screen.getByTestId('attendee-history-modal-backdrop'));
+    expect(screen.getByTestId('attendee-history-modal')).toBeInTheDocument();
+
+    // Fecha pelo botão explícito Fechar
+    fireEvent.click(screen.getByTestId('btn-close-attendee-history'));
+    expect(screen.queryByTestId('attendee-history-modal')).not.toBeInTheDocument();
   });
 });

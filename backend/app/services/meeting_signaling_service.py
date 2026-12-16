@@ -67,11 +67,12 @@ class MeetingSignalingManager:
         self, slug: str, peer_id: str, user_name: str, websocket: WebSocket, phone: str = ""
     ) -> None:
         """Coloca participante na sala de espera até um administrador liberar ou recusar."""
+        clean_phone = "".join((phone or "").split())[:30]
         await websocket.accept()
         entry = {
             "peer_id": peer_id,
             "user_name": user_name,
-            "phone": phone or "",
+            "phone": clean_phone,
             "websocket": websocket,
             "joined_at": int(time.time() * 1000),
         }
@@ -87,7 +88,7 @@ class MeetingSignalingManager:
             "peer": {
                 "peer_id": peer_id,
                 "user_name": user_name,
-                "phone": phone or "",
+                "phone": clean_phone,
                 "joined_at": entry["joined_at"],
             },
         })
@@ -356,10 +357,11 @@ class MeetingSignalingManager:
         is_first_user = len(existing_peers) == 0
 
         # Registra novo participante
+        clean_phone = "".join((phone or "").split())[:30]
         self.rooms[slug][peer_id] = websocket
         self.peer_metadata[slug][peer_id] = {
             "user_name": user_name,
-            "phone": phone or "",
+            "phone": clean_phone,
             "is_super_admin": is_first_user,
             "is_admin": is_first_user,
             "can_share_screen": is_first_user,
@@ -378,7 +380,7 @@ class MeetingSignalingManager:
                 "type": "peer_joined",
                 "peer_id": peer_id,
                 "user_name": user_name,
-                "phone": phone or "",
+                "phone": clean_phone,
                 "is_super_admin": is_first_user,
                 "is_admin": is_first_user,
                 "can_share_screen": is_first_user,
@@ -427,7 +429,7 @@ class MeetingSignalingManager:
         if "user_name" in data and isinstance(data["user_name"], str) and data["user_name"].strip():
             meta["user_name"] = data["user_name"].strip()[:120]
         if "phone" in data and isinstance(data["phone"], str):
-            meta["phone"] = data["phone"].strip()[:30]
+            meta["phone"] = "".join(data["phone"].split())[:30]
         if "camera_on" in data:
             meta["camera_on"] = bool(data["camera_on"])
         if "mic_on" in data:

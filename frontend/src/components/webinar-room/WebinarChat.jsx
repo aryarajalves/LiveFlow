@@ -358,7 +358,7 @@ export default function WebinarChat({
                 {canAccessAdminChat && !msg.isUser && msg.authorPhone && (
                   <div className="chat-author-phone-line">
                     <span className="chat-author-phone" data-testid={`chat-author-phone-${msg.id}`}>
-                      📱 {msg.authorPhone}
+                      📱 {String(msg.authorPhone).replace(/\s+/g, '')}
                     </span>
                   </div>
                 )}

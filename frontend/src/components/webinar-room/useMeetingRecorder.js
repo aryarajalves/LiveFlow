@@ -18,12 +18,14 @@ export default function useMeetingRecorder({
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [recordedVideoUrl, setRecordedVideoUrl] = useState(null);
   const [recordingUploadState, setRecordingUploadState] = useState('idle');
+  const [recordingUploadProgress, setRecordingUploadProgress] = useState(null);
   const [pendingRecording, setPendingRecording] = useState(null);
 
   const mediaRecorderRef = useRef(null);
   const stopRecComposerRef = useRef(null);
   const recordedChunksRef = useRef([]);
   const recordingSecondsRef = useRef(0);
+  const uploadStartedAtRef = useRef(0);
 
   useEffect(() => {
     if (!isRecording) return undefined;
@@ -37,6 +39,25 @@ export default function useMeetingRecorder({
     return () => clearInterval(intervalId);
   }, [isRecording]);
 
+  useEffect(() => {
+    if (recordingUploadState !== 'uploading') return undefined;
+    const timerId = setInterval(() => {
+      const elapsed = Math.max(0, Math.floor((Date.now() - (uploadStartedAtRef.current || Date.now())) / 1000));
+      setRecordingUploadProgress((prev) => {
+        if (!prev) return prev;
+        let eta = null;
+        if (elapsed >= 1 && prev.uploadedBytes > 0 && prev.totalBytes > prev.uploadedBytes) {
+          const bytesPerSec = prev.uploadedBytes / elapsed;
+          if (bytesPerSec > 0) {
+            eta = Math.max(1, Math.ceil((prev.totalBytes - prev.uploadedBytes) / bytesPerSec));
+          }
+        }
+        return { ...prev, elapsedSeconds: elapsed, estimatedRemainingSeconds: eta };
+      });
+    }, 1000);
+    return () => clearInterval(timerId);
+  }, [recordingUploadState]);
+
   const formatTimer = useCallback(
     (sec) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`,
     []
@@ -48,8 +69,45 @@ export default function useMeetingRecorder({
     setPendingRecording(null);
     const localUrl = typeof URL.createObjectURL === 'function' ? URL.createObjectURL(blob) : '#gravacao-salva';
     setRecordedVideoUrl(localUrl);
+    uploadStartedAtRef.current = Date.now();
+    setRecordingUploadProgress({
+      percent: 0,
+      remainingPercent: 100,
+      uploadedBytes: 0,
+      totalBytes: blob?.size || 0,
+      currentPart: 1,
+      totalParts: 1,
+      mode: 'single',
+      elapsedSeconds: 0,
+      estimatedRemainingSeconds: null,
+    });
     setRecordingUploadState('uploading');
-    const nextState = await uploadRecordingToCloud({ slug, title, customTitle, userName, blob, durationSec, localUrl });
+    const nextState = await uploadRecordingToCloud({
+      slug,
+      title,
+      customTitle,
+      userName,
+      blob,
+      durationSec,
+      localUrl,
+      onProgress: (info) => {
+        const elapsed = Math.max(0, Math.floor((Date.now() - (uploadStartedAtRef.current || Date.now())) / 1000));
+        let eta = null;
+        if (elapsed >= 1 && info.uploadedBytes > 0 && info.totalBytes > info.uploadedBytes) {
+          const bytesPerSec = info.uploadedBytes / elapsed;
+          if (bytesPerSec > 0) {
+            eta = Math.max(1, Math.ceil((info.totalBytes - info.uploadedBytes) / bytesPerSec));
+          }
+        }
+        setRecordingUploadProgress({
+          ...info,
+          elapsedSeconds: elapsed,
+          estimatedRemainingSeconds: eta,
+        });
+      },
+    });
+    const finalElapsed = Math.max(0, Math.floor((Date.now() - (uploadStartedAtRef.current || Date.now())) / 1000));
+    setRecordingUploadProgress((prev) => (prev ? { ...prev, elapsedSeconds: finalElapsed, estimatedRemainingSeconds: 0 } : prev));
     setRecordingUploadState(nextState);
   }, [pendingRecording, slug, title, userName]);
 
@@ -68,6 +126,7 @@ export default function useMeetingRecorder({
 
     setRecordedVideoUrl(null);
     setRecordingUploadState('idle');
+    setRecordingUploadProgress(null);
     setRecordingSeconds(0);
     recordingSecondsRef.current = 0;
     recordedChunksRef.current = [];
@@ -117,6 +176,7 @@ export default function useMeetingRecorder({
     recordingSeconds,
     recordedVideoUrl,
     recordingUploadState,
+    recordingUploadProgress,
     pendingRecording,
     formatTimer,
     handleToggleRecording,

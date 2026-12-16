@@ -451,7 +451,7 @@ def get_grouped_attendees_paginated(
             "id": latest.id,
             "webinar_id": latest.webinar_id,
             "name": latest.name,
-            "phone": latest.phone,
+            "phone": "".join(str(latest.phone or "").split()),
             "email": latest.email,
             "session_type": latest.session_type,
             "session_time": latest.session_time,

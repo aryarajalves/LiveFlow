@@ -248,7 +248,11 @@ export default function WebinarRecordingsTab({ webinarId, webinarSlug, pageSize 
         >
           <Loader2 size={16} className="spin" style={{ flexShrink: 0 }} />
           <span>
-            Recebendo nova gravação <strong>"{uploadingRecording.title}"</strong> ({uploadingRecording.recorded_by}) — aparecerá aqui automaticamente ao concluir o envio.
+            Recebendo nova gravação <strong>"{uploadingRecording.title}"</strong> ({uploadingRecording.recorded_by})
+            {typeof uploadingRecording.progress_percent === 'number'
+              ? ` — ${uploadingRecording.progress_percent}% enviado (faltam ${Math.max(0, 100 - uploadingRecording.progress_percent)}%)`
+              : ' — aparecerá aqui automaticamente ao concluir o envio.'}
+            {uploadingRecording.total_parts > 1 ? ` · Parte ${uploadingRecording.current_part}/${uploadingRecording.total_parts}` : ''}
           </span>
         </div>
       )}

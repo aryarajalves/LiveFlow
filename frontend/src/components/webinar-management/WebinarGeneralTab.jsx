@@ -1,10 +1,18 @@
 import React from 'react';
 import { UploadCloud, FileText, Sparkles, Clock } from 'lucide-react';
 
-function formatVideoDuration(sec) {
-  const mins = Math.floor(sec / 60);
-  const remSecs = sec % 60;
-  return `${mins} min ${String(remSecs).padStart(2, '0')} s (${String(mins).padStart(2, '0')}:${String(remSecs).padStart(2, '0')})`;
+function formatVideoDuration(sec, fallbackMinutes = 0) {
+  const totalSec = Math.round(Number(sec) || 0);
+  if (totalSec > 0) {
+    const mins = Math.floor(totalSec / 60);
+    const remSecs = totalSec % 60;
+    if (remSecs > 0) {
+      return `${mins} min ${String(remSecs).padStart(2, '0')} s`;
+    }
+    return `${mins} min`;
+  }
+  const minsFallback = Math.round(Number(fallbackMinutes) || 0);
+  return minsFallback > 0 ? `${minsFallback} min` : 'Aguardando vídeo...';
 }
 
 export default function WebinarGeneralTab({
@@ -263,15 +271,17 @@ export default function WebinarGeneralTab({
         {!isMeeting && (
           <>
             <div className="form-group">
-              <label className="input-label">
-                Duração Total (Minutos)
-                {effectiveVideoDurationSec > 0 && (
-                  <span style={{ fontWeight: 500, color: '#4f46e5', marginLeft: '6px', fontSize: '11.5px' }} data-testid="auto-duration-hint">
-                    (auto: {formatVideoDuration(effectiveVideoDurationSec)})
-                  </span>
-                )}
-              </label>
-              <input type="number" min="1" max="360" className="text-input" value={formData.durationMinutes} onChange={(e) => handleChangeGeneral('durationMinutes', parseInt(e.target.value, 10) || 45)} data-testid="input-webinar-duration" />
+              <label className="input-label">Duração Total</label>
+              <input
+                type="text"
+                className="text-input"
+                value={formatVideoDuration(effectiveVideoDurationSec, formData.durationMinutes)}
+                readOnly
+                disabled
+                title="Detectada automaticamente a partir do vídeo"
+                style={{ backgroundColor: '#f1f5f9', color: '#475569', cursor: 'not-allowed', fontWeight: 600 }}
+                data-testid="input-webinar-duration"
+              />
             </div>
             <div className="form-group">
               <label className="input-label">Início da Transmissão</label>

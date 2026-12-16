@@ -130,7 +130,7 @@ export default function WebinarLandingPage({
     }
 
     const cleanPhone = formData.phone.trim();
-    const formattedPhone = `+${selectedDdi} ${cleanPhone}`;
+    const formattedPhone = `+${selectedDdi}${cleanPhone.replace(/\s+/g, '')}`;
 
     setSubmitting(true);
     try {

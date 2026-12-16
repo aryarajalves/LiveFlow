@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Camera, Trash2, Check, User } from 'lucide-react';
 import { resizeAvatarToDataUrl } from '../webinar-landing/avatarUploadHelper';
+import { normalizePhoneNoSpaces } from '../../utils/phoneFormat';
 import './meet-participants-modal.css';
 
 export default function MeetProfileModal({
@@ -12,14 +13,14 @@ export default function MeetProfileModal({
   onSave,
 }) {
   const [name, setName] = useState(initialName);
-  const [phone, setPhone] = useState(initialPhone);
+  const [phone, setPhone] = useState(normalizePhoneNoSpaces(initialPhone));
   const [avatarUrl, setAvatarUrl] = useState(initialAvatarUrl);
   const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
     if (isOpen) {
       setName(initialName);
-      setPhone(initialPhone);
+      setPhone(normalizePhoneNoSpaces(initialPhone));
       setAvatarUrl(initialAvatarUrl);
       setErrorMsg('');
     }
@@ -44,7 +45,7 @@ export default function MeetProfileModal({
       setErrorMsg('Informe um nome com pelo menos 2 caracteres.');
       return;
     }
-    onSave({ name: cleanName, phone: phone.trim(), avatarUrl });
+    onSave({ name: cleanName, phone: normalizePhoneNoSpaces(phone), avatarUrl });
   };
 
   return (
@@ -132,8 +133,8 @@ export default function MeetProfileModal({
               id="profile-phone-input"
               type="tel"
               value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="+55 11 99999-8888"
+              onChange={(e) => setPhone(normalizePhoneNoSpaces(e.target.value))}
+              placeholder="+5511999998888"
               data-testid="input-profile-phone"
               style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: '10px', border: '1px solid rgba(148, 163, 184, 0.3)', background: 'rgba(15, 23, 42, 0.85)', color: '#f8fafc', fontSize: '14px', outline: 'none' }}
             />

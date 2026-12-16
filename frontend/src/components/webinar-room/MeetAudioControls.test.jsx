@@ -23,8 +23,13 @@ describe('Controles de Áudio Local (Volume Individual e Mutar Fone de Ouvido)',
     expect(audioEl.volume).toBe(1);
     expect(audioEl.muted).toBe(false);
 
+    // Por padrão aparece apenas no hover do contato (sem classe always-visible)
+    const volBtn = screen.getByTestId('btn-peer-volume-p-1');
+    expect(volBtn).not.toHaveClass('always-visible');
+
     // Abre o popover de volume e altera para 35%
-    fireEvent.click(screen.getByTestId('btn-peer-volume-p-1'));
+    fireEvent.click(volBtn);
+    expect(volBtn).toHaveClass('always-visible');
     const slider = screen.getByTestId('slider-peer-volume-p-1');
     fireEvent.change(slider, { target: { value: '35' } });
     expect(onChangeVolume).toHaveBeenCalledWith(35);

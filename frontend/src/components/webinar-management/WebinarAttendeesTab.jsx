@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Users, Search, Download, Phone, Mail, Calendar, ExternalLink, RefreshCw, ChevronLeft, ChevronRight } from 'lucide-react';
 import './webinar-attendees.css';
+import AttendeeAccessHistoryModal from './AttendeeAccessHistoryModal';
 
 export default function WebinarAttendeesTab({ webinarId, webinarSlug, pageSize = 10 }) {
   const [attendees, setAttendees] = useState([]);
@@ -10,7 +11,7 @@ export default function WebinarAttendeesTab({ webinarId, webinarSlug, pageSize =
   const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const [expandedHistory, setExpandedHistory] = useState({});
+  const [selectedHistoryLead, setSelectedHistoryLead] = useState(null);
 
   const fetchAttendees = async (pageToLoad = currentPage, searchTerm = searchQuery) => {
     setLoading(true);
@@ -166,7 +167,7 @@ export default function WebinarAttendeesTab({ webinarId, webinarSlug, pageSize =
       const formattedHist = hist.map((dt) => formatDate(dt)).join(' | ');
       return [
         `"${a.name || ''}"`,
-        `"${a.phone || ''}"`,
+        `"${String(a.phone || '').replace(/\s+/g, '')}"`,
         `"${a.email || ''}"`,
         `"${formattedHist}"`,
         `"${a.utm_source || 'Direto'}"`,
@@ -273,7 +274,7 @@ export default function WebinarAttendeesTab({ webinarId, webinarSlug, pageSize =
                   <td>
                     <div className="attendee-phone-cell">
                       <Phone size={13} className="cell-icon" />
-                      <span className="attendee-phone-text">{lead.phone || '-'}</span>
+                      <span className="attendee-phone-text">{lead.phone ? String(lead.phone).replace(/\s+/g, '') : '-'}</span>
                       {lead.phone && (
                         <a
                           href={`https://wa.me/${cleanPhoneForWa(lead.phone)}`}
@@ -299,9 +300,7 @@ export default function WebinarAttendeesTab({ webinarId, webinarSlug, pageSize =
                       const history = Array.isArray(lead.access_history) && lead.access_history.length > 0
                         ? lead.access_history
                         : [lead.created_at];
-                      const rowKey = lead.id || lead.email || lead.phone || idx;
-                      const isExpanded = Boolean(expandedHistory[rowKey]);
-                      const visibleDates = isExpanded ? history : history.slice(0, 3);
+                      const lastAccess = history[0];
                       return (
                         <div className="attendee-date-cell" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: '4px' }}>
                           {history.length > 1 && (
@@ -320,17 +319,15 @@ export default function WebinarAttendeesTab({ webinarId, webinarSlug, pageSize =
                               {history.length} acessos
                             </span>
                           )}
-                          {visibleDates.map((dt, dIdx) => (
-                            <div key={`${rowKey}-dt-${dIdx}`} style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '12px' }}>
-                              <Calendar size={12} className="cell-icon" />
-                              <span>{formatDate(dt)}</span>
-                            </div>
-                          ))}
-                          {history.length > 3 && (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '12px' }} data-testid={`attendee-last-access-${idx}`}>
+                            <Calendar size={12} className="cell-icon" />
+                            <span>{formatDate(lastAccess)}</span>
+                          </div>
+                          {history.length > 1 && (
                             <button
                               type="button"
                               data-testid={`btn-toggle-history-${idx}`}
-                              onClick={() => setExpandedHistory((prev) => ({ ...prev, [rowKey]: !isExpanded }))}
+                              onClick={() => setSelectedHistoryLead(lead)}
                               style={{
                                 border: 'none',
                                 background: 'transparent',
@@ -341,7 +338,7 @@ export default function WebinarAttendeesTab({ webinarId, webinarSlug, pageSize =
                                 cursor: 'pointer',
                               }}
                             >
-                              {isExpanded ? 'Ocultar' : `Ver todos (${history.length})`}
+                              Ver mais
                             </button>
                           )}
                         </div>
@@ -429,6 +426,12 @@ export default function WebinarAttendeesTab({ webinarId, webinarSlug, pageSize =
           )}
         </div>
       )}
+
+      <AttendeeAccessHistoryModal
+        lead={selectedHistoryLead}
+        formatDate={formatDate}
+        onClose={() => setSelectedHistoryLead(null)}
+      />
     </div>
   );
 }

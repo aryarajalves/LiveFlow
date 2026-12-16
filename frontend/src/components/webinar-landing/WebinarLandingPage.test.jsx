@@ -56,7 +56,7 @@ describe('WebinarLandingPage (Página de Inscrição & Captura de Leads)', () =>
       id: 99,
       webinar_id: 1,
       name: 'Carlos Oliveira',
-      phone: '+55 (11) 99999-8888',
+      phone: '+55(11)99999-8888',
       email: 'carlos@teste.com',
     };
 
@@ -109,7 +109,7 @@ describe('WebinarLandingPage (Página de Inscrição & Captura de Leads)', () =>
     await waitFor(() => {
       expect(capturedBody).toEqual(expect.objectContaining({
         name: 'Carlos Oliveira',
-        phone: '+55 (11) 99999-8888',
+        phone: '+55(11)99999-8888',
         email: 'carlos@teste.com',
       }));
       expect(mockJoin).toHaveBeenCalledWith({
@@ -117,7 +117,7 @@ describe('WebinarLandingPage (Página de Inscrição & Captura de Leads)', () =>
         leadId: 99,
         userName: 'Carlos Oliveira',
         email: 'carlos@teste.com',
-        phone: '+55 (11) 99999-8888',
+        phone: '+55(11)99999-8888',
       });
     });
   });
@@ -150,7 +150,7 @@ describe('WebinarLandingPage (Página de Inscrição & Captura de Leads)', () =>
     fireEvent.click(screen.getByTestId('submit-registration-btn'));
 
     await waitFor(() => {
-      expect(capturedBody.phone).toBe('+351 912345678');
+      expect(capturedBody.phone).toBe('+351912345678');
     });
   });
 
@@ -419,7 +419,7 @@ describe('WebinarLandingPage (Página de Inscrição & Captura de Leads)', () =>
         expect(capturedBody).toEqual(
           expect.objectContaining({
             name: 'Aryaraj Fernandes',
-            phone: '+55 11988887777',
+            phone: '+5511988887777',
             email: 'aryaraj@gmail.com',
           })
         );
@@ -428,7 +428,7 @@ describe('WebinarLandingPage (Página de Inscrição & Captura de Leads)', () =>
             slug: 'reuniao-mentoria',
             userName: 'Aryaraj Fernandes',
             email: 'aryaraj@gmail.com',
-            phone: '+55 11988887777',
+            phone: '+5511988887777',
           })
         );
       });

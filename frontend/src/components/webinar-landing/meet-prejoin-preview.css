@@ -3,6 +3,7 @@
   flex-direction: column;
   width: 100%;
   max-width: 620px;
+  min-width: 0;
   margin: 0 auto;
   gap: 16px;
 }
@@ -10,8 +11,8 @@
 .meet-camera-box {
   position: relative;
   width: 100%;
+  max-width: 100%;
   aspect-ratio: 16 / 9;
-  min-height: 300px;
   background: #111827;
   border-radius: 16px;
   overflow: hidden;
@@ -136,4 +137,49 @@
   height: 8px;
   border-radius: 50%;
   background: #94a3b8;
+}
+
+@media (max-width: 900px) {
+  .meet-prejoin-wrapper {
+    max-width: 100%;
+  }
+
+  .meet-camera-box {
+    min-height: 210px;
+    aspect-ratio: 16 / 9;
+    border-radius: 12px;
+  }
+
+  .meet-camera-off-state {
+    padding-bottom: 52px;
+    gap: 6px;
+  }
+
+  .meet-avatar-circle {
+    width: 56px;
+    height: 56px;
+    font-size: 22px;
+  }
+
+  .meet-camera-off-text {
+    font-size: 12.5px;
+  }
+
+  .meet-controls-bar {
+    bottom: 12px;
+    gap: 10px;
+    padding: 6px 12px;
+  }
+
+  .meet-circle-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .meet-device-status-info {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 12px;
+    font-size: 12px;
+  }
 }

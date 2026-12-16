@@ -249,7 +249,9 @@ export default function LiveMeetingRoom({
 
       <MeetRecordingBanner
         slug={slug} recordedVideoUrl={recorder.recordedVideoUrl}
-        recordingUploadState={recorder.recordingUploadState} onDismiss={recorder.dismissRecordedBanner}
+        recordingUploadState={recorder.recordingUploadState}
+        recordingUploadProgress={recorder.recordingUploadProgress}
+        onDismiss={recorder.dismissRecordedBanner}
       />
 
       <MeetControlsDock

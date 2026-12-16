@@ -1,7 +1,14 @@
 import React from 'react';
-import { Users, LogOut, Video, Sliders } from 'lucide-react';
+import { Users, LogOut, Video, Sliders, X } from 'lucide-react';
 
-export default function Sidebar({ activeTab = 'webinars', onSelectTab, user, onLogout }) {
+export default function Sidebar({
+  activeTab = 'webinars',
+  onSelectTab,
+  user,
+  onLogout,
+  isMobileOpen = false,
+  onCloseMobile,
+}) {
   const isSuperAdmin = user?.role === 'superadmin';
 
   // Categorias de navegação do sistema (exclusivo para superadmin)
@@ -32,6 +39,9 @@ export default function Sidebar({ activeTab = 'webinars', onSelectTab, user, onL
     if (onSelectTab) {
       onSelectTab(id);
     }
+    if (onCloseMobile) {
+      onCloseMobile();
+    }
   };
 
   const userName = user?.name || 'Super Admin';
@@ -39,17 +49,36 @@ export default function Sidebar({ activeTab = 'webinars', onSelectTab, user, onL
   const userInitial = userName.charAt(0).toUpperCase();
 
   return (
-    <aside className="sidebar" aria-label="Menu Lateral">
-      <div className="sidebar-top">
-        {/* Logo header */}
-        <div className="logo-container">
-          <div className="logo-icon" data-testid="logo-icon">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
-              <path d="M8 5v14l11-7z" />
-            </svg>
+    <>
+      {isMobileOpen && (
+        <div
+          className="sidebar-mobile-backdrop"
+          data-testid="sidebar-mobile-backdrop"
+          onClick={onCloseMobile}
+        />
+      )}
+      <aside className={`sidebar ${isMobileOpen ? 'is-mobile-open' : ''}`} aria-label="Menu Lateral">
+        <div className="sidebar-top">
+          {/* Logo header */}
+          <div className="logo-container">
+            <div className="logo-icon" data-testid="logo-icon">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+                <path d="M8 5v14l11-7z" />
+              </svg>
+            </div>
+            <span className="logo-text">LiveFlow</span>
+            {onCloseMobile && (
+              <button
+                type="button"
+                className="sidebar-mobile-close-btn"
+                onClick={onCloseMobile}
+                aria-label="Fechar menu"
+                data-testid="btn-close-mobile-menu"
+              >
+                <X size={16} />
+              </button>
+            )}
           </div>
-          <span className="logo-text">LiveFlow</span>
-        </div>
 
         {/* Navigation Categories */}
         <nav className="nav-menu">
@@ -99,6 +128,7 @@ export default function Sidebar({ activeTab = 'webinars', onSelectTab, user, onL
           )}
         </div>
       </div>
-    </aside>
+      </aside>
+    </>
   );
 }

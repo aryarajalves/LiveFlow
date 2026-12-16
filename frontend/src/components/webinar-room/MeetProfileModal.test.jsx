@@ -39,7 +39,7 @@ describe('MeetProfileModal - Edição de Minhas Informações', () => {
     fireEvent.click(screen.getByTestId('btn-save-profile-modal'));
     expect(onSave).toHaveBeenCalledWith({
       name: 'Aryaraj Pro',
-      phone: '+55 8588888888',
+      phone: '+558588888888',
       avatarUrl: '',
     });
   });

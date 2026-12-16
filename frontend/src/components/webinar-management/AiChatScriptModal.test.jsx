@@ -151,4 +151,53 @@ describe('VideoTranscriptModal e AiChatScriptModal', () => {
     expect(sentBody.presenter_name).toBe('Aryaraj');
     expect(sentBody.admin_names).toBe('Equipe de Suporte, Marcos');
   });
+
+  it('permite configurar múltiplos países, porcentagens e idiomas e valida soma 100%', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        status: 'ok',
+        messages: [{ id: 'ai-1', offset: 12, author: 'Tiago', text: 'Olá de Lisboa!', isModerator: false }],
+      }),
+    });
+    global.fetch = fetchMock;
+
+    render(
+      <ToastProvider>
+        <AiChatScriptModal
+          isOpen={true}
+          webinarId={1}
+          videoTranscript={[{ start: 5, end: 10, text: 'Olá!' }]}
+          onApplyMessages={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </ToastProvider>
+    );
+
+    // Ajusta Brasil para 60% e adiciona Portugal (40%)
+    fireEvent.change(screen.getByTestId('input-ai-country-pct-0'), { target: { value: '60' } });
+    expect(screen.getByTestId('ai-countries-total-pct')).toHaveTextContent('Total: 60%');
+
+    // Não deve enviar enquanto total != 100%
+    fireEvent.click(screen.getByTestId('btn-confirm-generate-ai-script'));
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Adiciona segundo país (Portugal entra automaticamente com os 40% restantes)
+    fireEvent.click(screen.getByTestId('btn-add-ai-country'));
+    expect(screen.getByTestId('ai-countries-total-pct')).toHaveTextContent('Total: 100%');
+
+    // Troca o segundo país para Estados Unidos e muda idioma para Inglês
+    fireEvent.change(screen.getByTestId('select-ai-country-1'), { target: { value: 'Estados Unidos' } });
+    fireEvent.change(screen.getByTestId('select-ai-language-1'), { target: { value: 'Inglês' } });
+
+    fireEvent.click(screen.getByTestId('btn-confirm-generate-ai-script'));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+    const sentBody = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(sentBody.audience_countries).toEqual([
+      { country: 'Brasil', language: 'Português (BR)', percentage: 60 },
+      { country: 'Estados Unidos', language: 'Inglês', percentage: 40 },
+    ]);
+    expect(sentBody.include_replies).toBe(true);
+  });
 });

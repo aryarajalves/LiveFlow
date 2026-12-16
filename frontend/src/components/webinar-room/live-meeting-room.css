@@ -449,9 +449,26 @@
   background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(16, 185, 129, 0.35);
   display: flex; align-items: center; justify-content: center; font-size: 16px;
 }
-.meet-rec-texts { display: flex; flex-direction: column; gap: 2px; }
+.meet-rec-texts { display: flex; flex-direction: column; gap: 4px; }
+.meet-rec-title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .meet-rec-title { color: #f8fafc; font-size: 13.5px; font-weight: 700; }
+.meet-rec-timer-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 2px 9px; border-radius: 999px;
+  background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #7dd3fc; font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.meet-rec-eta { color: #bae6fd; font-weight: 500; }
 .meet-rec-cloud-pill { color: #34d399; font-size: 11.5px; font-weight: 600; }
+.meet-rec-progress-track {
+  width: 100%; max-width: 440px; height: 6px; border-radius: 999px;
+  background: rgba(148, 163, 184, 0.2); overflow: hidden; margin-top: 2px;
+}
+.meet-rec-progress-fill {
+  height: 100%; border-radius: 999px;
+  background: linear-gradient(90deg, #38bdf8, #10b981);
+  transition: width 0.25s ease;
+}
 .meet-rec-actions { display: flex; align-items: center; gap: 10px; }
 .meet-download-rec-link {
   display: inline-flex; align-items: center; gap: 7px;

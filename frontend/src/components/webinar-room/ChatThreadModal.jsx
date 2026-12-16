@@ -127,7 +127,7 @@ export default function ChatThreadModal({
           </div>
           {canAccessAdminChat && !parentMessage.isUser && parentMessage.authorPhone && (
             <div className="chat-author-phone-line">
-              <span className="chat-author-phone">📱 {parentMessage.authorPhone}</span>
+              <span className="chat-author-phone">📱 {String(parentMessage.authorPhone).replace(/\s+/g, '')}</span>
             </div>
           )}
           <p className="chat-message-text">{parentMessage.text}</p>
@@ -159,7 +159,7 @@ export default function ChatThreadModal({
                 {canAccessAdminChat && !reply.isUser && reply.authorPhone && (
                   <div className="chat-author-phone-line">
                     <span className="chat-author-phone" data-testid={`chat-author-phone-${reply.id}`}>
-                      📱 {reply.authorPhone}
+                      📱 {String(reply.authorPhone).replace(/\s+/g, '')}
                     </span>
                   </div>
                 )}

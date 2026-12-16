@@ -4,11 +4,14 @@
 
 .webinar-landing-page {
   position: relative;
+  width: 100%;
+  max-width: 100vw;
   min-height: 100vh;
   background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
   color: #0f172a;
   font-family: inherit;
   overflow-x: hidden;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
 }
@@ -19,7 +22,7 @@
   top: -150px;
   left: 50%;
   transform: translateX(-50%);
-  width: 800px;
+  width: min(800px, 100vw);
   height: 500px;
   background: radial-gradient(circle, rgba(99, 102, 241, 0.08) 0%, transparent 70%);
   filter: blur(80px);
@@ -103,6 +106,8 @@
   display: flex;
   flex-direction: column;
   gap: 20px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .landing-live-badge {
@@ -118,6 +123,9 @@
   font-weight: 800;
   letter-spacing: 0.05em;
   align-self: flex-start;
+  max-width: 100%;
+  box-sizing: border-box;
+  flex-wrap: wrap;
 }
 
 .live-pulse-dot {
@@ -221,6 +229,8 @@
 .landing-card-column {
   display: flex;
   justify-content: center;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .landing-registration-card {
@@ -417,19 +427,30 @@
 /* Responsividade Mobile */
 @media (max-width: 900px) {
   .landing-hero-grid {
-    grid-template-columns: 1fr;
-    gap: 36px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
   }
 
   .landing-main-title {
-    font-size: 28px;
+    font-size: 26px;
+    line-height: 1.2;
+    word-break: break-word;
+  }
+
+  .landing-subtitle,
+  .landing-benefits-list li {
+    word-break: break-word;
+    overflow-wrap: anywhere;
   }
 
   .landing-main-container {
-    padding: 30px 16px 50px;
+    padding: 20px 16px 40px;
+    align-items: flex-start;
   }
 
   .landing-registration-card {
     max-width: 100%;
+    padding: 22px 18px;
+    box-sizing: border-box;
   }
 }

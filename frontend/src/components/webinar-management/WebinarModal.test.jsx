@@ -248,12 +248,14 @@ describe('WebinarModal Component', () => {
       </ToastProvider>
     );
 
-    expect(screen.getByTestId('video-duration-badge')).toHaveTextContent('Duração: 2 min 05 s (02:05)');
-    expect(screen.getByTestId('input-webinar-duration')).toHaveValue(3);
-    expect(screen.getByTestId('auto-duration-hint')).toHaveTextContent('(auto: 2 min 05 s (02:05))');
+    expect(screen.getByTestId('video-duration-badge')).toHaveTextContent('Duração: 2 min 05 s');
+    const durationInput = screen.getByTestId('input-webinar-duration');
+    expect(durationInput).toHaveValue('2 min 05 s');
+    expect(durationInput).toBeDisabled();
+    expect(durationInput).toHaveAttribute('readonly');
   });
 
-  it('preenche Duração Total automaticamente ao carregar metadados do vídeo e respeita edição manual', async () => {
+  it('preenche Duração Total automaticamente em minutos e segundos e bloqueia edição manual', async () => {
     const { container } = render(
       <ToastProvider>
         <WebinarModal isOpen={true} initialData={mockWebinar} onClose={vi.fn()} onSave={vi.fn()} />
@@ -261,19 +263,16 @@ describe('WebinarModal Component', () => {
     );
 
     const durationInput = screen.getByTestId('input-webinar-duration');
-    expect(durationInput).toHaveValue(45);
+    expect(durationInput).toHaveValue('45 min');
+    expect(durationInput).toBeDisabled();
 
     const videoEl = container.querySelector('video');
     Object.defineProperty(videoEl, 'duration', { value: 875, configurable: true });
     fireEvent.loadedMetadata(videoEl);
 
     await waitFor(() => {
-      expect(durationInput).toHaveValue(15);
+      expect(durationInput).toHaveValue('14 min 35 s');
     });
-
-    // Edição manual deve ser preservada
-    fireEvent.change(durationInput, { target: { value: '20' } });
-    expect(durationInput).toHaveValue(20);
   });
 
   it('permite escolher entre Sempre do Início (instant) e Just-In-Time no modal', () => {

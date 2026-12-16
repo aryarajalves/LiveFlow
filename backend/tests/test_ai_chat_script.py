@@ -208,6 +208,59 @@ def test_build_gender_instruction_supports_only_and_percentage():
     assert mock_gen.call_args.kwargs["admin_names"] == "Equipe de Suporte, Marcos"
 
 
+def test_build_audience_countries_instruction_and_endpoint_support():
+    from app.services.ai_chat_script_service import _build_audience_countries_instruction
+
+    instruction = _build_audience_countries_instruction(
+        [
+            {"country": "Brasil", "percentage": 60, "language": "Português (BR)"},
+            {"country": "Portugal", "percentage": 25, "language": "Português (PT)"},
+            {"country": "Estados Unidos", "percentage": 15, "language": "Inglês"},
+        ],
+        target_count=40,
+    )
+    assert "Brasil: 60%" in instruction
+    assert "Português (BR)" in instruction
+    assert "Portugal: 25%" in instruction
+    assert "Português (PT)" in instruction
+    assert "Estados Unidos: 15%" in instruction
+    assert "Inglês" in instruction
+
+    headers = _auth_headers()
+    with patch(
+        "app.api.v1.endpoints.webinars_ai.generate_chat_script_from_transcript",
+        return_value=[{"id": "ai-1", "offset": 10, "author": "João", "text": "Olá de Lisboa!", "isModerator": False}],
+    ) as mock_gen:
+        res = client.post(
+            "/api/v1/webinars/ai/generate-chat-script",
+            json={
+                "transcript": [{"start": 0, "end": 30, "text": "Bem-vindos!"}],
+                "message_count": 20,
+                "audience_countries": [
+                    {"country": "Brasil", "percentage": 70, "language": "Português (BR)"},
+                    {"country": "Estados Unidos", "percentage": 30, "language": "Português (BR)"},
+                ],
+            },
+            headers=headers,
+        )
+    assert res.status_code == 200
+    assert len(mock_gen.call_args.kwargs["audience_countries"]) == 2
+    assert mock_gen.call_args.kwargs["audience_countries"][1]["country"] == "Estados Unidos"
+    assert mock_gen.call_args.kwargs["audience_countries"][1]["percentage"] == 30
+    assert mock_gen.call_args.kwargs["include_replies"] is True
+
+
+def test_build_replies_instruction_distingue_adm_produto_e_usuario_social():
+    from app.services.ai_chat_script_service import _build_replies_instruction
+
+    assert _build_replies_instruction(False, "Suporte") == ""
+    instr = _build_replies_instruction(True, "Marcos (Admin)")
+    assert "ADMINISTRADOR/MODERADOR (Marcos (Admin))" in instr
+    assert "DÚVIDAS SOBRE O PRODUTO" in instr
+    assert "OUTRO USUÁRIO COMUM" in instr
+    assert "agradecimentos" in instr
+
+
 def test_generate_retention_pins_endpoint_and_service():
     import json
     from types import SimpleNamespace

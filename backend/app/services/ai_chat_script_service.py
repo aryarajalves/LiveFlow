@@ -11,7 +11,7 @@ import socket
 import subprocess
 import tempfile
 import threading
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
 from openai import OpenAI
@@ -230,14 +230,21 @@ def _request_chat_messages_batch(
         if not text:
             continue
         offset_sec = max(0, int(item.get("offset_seconds") or 0))
-        batch.append({
+        country_val = str(item.get("country") or "").strip()[:60]
+        language_val = str(item.get("language") or "").strip()[:60]
+        entry: Dict[str, Any] = {
             "id": f"ai-sc-{start_idx + offset_idx + 1}-{offset_sec}",
             "offset": offset_sec,
             "offsetSeconds": offset_sec,
             "author": author,
             "text": text[:500],
             "isModerator": bool(item.get("is_moderator", False)),
-        })
+        }
+        if country_val:
+            entry["country"] = country_val
+        if language_val:
+            entry["language"] = language_val
+        batch.append(entry)
     return batch
 
 
@@ -263,10 +270,69 @@ def _build_gender_instruction(female_percentage: int, target_count: int) -> str:
     )
 
 
+def _build_audience_countries_instruction(
+    audience_countries: Optional[List[Dict[str, Any]]],
+    target_count: int,
+) -> str:
+    """Gera instrução de origem (países), porcentagens e idiomas dos leads para o prompt da IA."""
+    cleaned: List[Dict[str, Any]] = []
+    for item in audience_countries or []:
+        if not isinstance(item, dict):
+            continue
+        country = str(item.get("country") or "").strip()[:60]
+        language = str(item.get("language") or "Português (BR)").strip()[:60]
+        try:
+            pct = int(item.get("percentage") or 0)
+        except (TypeError, ValueError):
+            pct = 0
+        if country and pct > 0:
+            cleaned.append({"country": country, "percentage": pct, "language": language})
+
+    if not cleaned:
+        return ""
+
+    total_pct = sum(c["percentage"] for c in cleaned)
+    if total_pct <= 0:
+        return ""
+
+    lines: List[str] = []
+    for c in cleaned:
+        norm_pct = round((c["percentage"] / total_pct) * 100)
+        approx_msgs = max(1, round(target_count * (c["percentage"] / total_pct)))
+        lines.append(
+            f"- {c['country']}: {norm_pct}% (~{approx_msgs} mensagens) — idioma no chat: {c['language']}"
+        )
+
+    return (
+        "\nDistribuição obrigatória de países e idiomas dos participantes:\n"
+        + "\n".join(lines)
+        + "\nRegras de país e idioma:\n"
+        "- Respeite rigorosamente as porcentagens aproximadas de cada país acima.\n"
+        "- Cada participante deve escrever no idioma especificado para o seu país (usando expressões, sotaque escrito, gírias e cultura autênticas daquela região).\n"
+        "- Use nomes e sobrenomes naturais compatíveis com cada país (ou de imigrantes/comunidade local quando o idioma for diferente do oficial do país, ex.: brasileiros nos EUA falando Português (BR)).\n"
+        "- Quando natural (ex.: boas-vindas ou comentários de localização), cite cidades reais desses países."
+    )
+
+
+def _build_replies_instruction(include_replies: bool, admin_names: str = "") -> str:
+    """Gera instrução para respostas diretas (@Nome) separando dúvidas de produto (ADM) de interações sociais (usuário comum)."""
+    if not include_replies:
+        return ""
+    adm_ref = admin_names.strip() if (admin_names or "").strip() else "Equipe de Suporte"
+    return (
+        "\nRespostas e interações entre participantes (OBRIGATÓRIO incluir cerca de 20% a 30% das mensagens como respostas a comentários anteriores usando '@Nome'):\n"
+        f"- DÚVIDAS SOBRE O PRODUTO, OFERTA, PREÇO, GARANTIA, ACESSO, BÔNUS OU SUPORTE: devem ser respondidas por um ADMINISTRADOR/MODERADOR ({adm_ref}) com 'is_moderator': true, mencionando '@NomeDoParticipante' alguns segundos depois da dúvida (ex: +8s a +30s).\n"
+        "- COMENTÁRIOS SOCIAIS / SEM RELAÇÃO COM O PRODUTO (ex: agradecimentos, elogios, boas-vindas, relatos pessoais, cidade de onde assiste): devem ser respondidos por OUTRO USUÁRIO COMUM com 'is_moderator': false, mencionando '@NomeDoParticipante' alguns segundos depois, criando conversa orgânica no chat.\n"
+        "- Nunca coloque uma resposta antes da mensagem original (o offset_seconds da resposta deve ser sempre maior que o da mensagem respondida)."
+    )
+
+
 def generate_chat_script_from_transcript(
     transcript: List[Dict[str, Any]],
     message_count: int = 30,
     female_percentage: int = 50,
+    audience_countries: Optional[List[Dict[str, Any]]] = None,
+    include_replies: bool = True,
     presenter_name: str = "",
     admin_names: str = "",
     reference_names: str = "",
@@ -292,7 +358,11 @@ def generate_chat_script_from_transcript(
     names_hint = (
         f"Use preferencialmente estes nomes de participantes como referência (variando entre eles): {reference_names.strip()}."
         if (reference_names or "").strip()
-        else "Crie nomes brasileiros naturais e variados (ex: Lucas Andrade, Mariana Silva, Carlos Eduardo, Ana Paula, etc.)."
+        else (
+            "Crie nomes naturais e variados compatíveis com os países configurados."
+            if audience_countries
+            else "Crie nomes brasileiros naturais e variados (ex: Lucas Andrade, Mariana Silva, Carlos Eduardo, Ana Paula, etc.)."
+        )
     )
     extra_hint = f"\nInstruções adicionais do produtor: {extra_instructions.strip()}" if (extra_instructions or "").strip() else ""
     presenter_hint = (
@@ -308,9 +378,16 @@ def generate_chat_script_from_transcript(
         else ""
     )
     gender_hint = _build_gender_instruction(female_percentage, target_count)
+    countries_hint = _build_audience_countries_instruction(audience_countries, target_count)
+    replies_hint = _build_replies_instruction(include_replies, admin_names)
 
+    lang_intro = (
+        "Você é um especialista em roteiros de chat para webinars perpétuos/simulados multilíngues e internacionais."
+        if countries_hint
+        else "Você é um especialista em roteiros de chat para webinars perpétuos/simulados em português do Brasil."
+    )
     system_prompt = (
-        "Você é um especialista em roteiros de chat para webinars perpétuos/simulados em português do Brasil.\n"
+        f"{lang_intro}\n"
         "Sua tarefa é ler a transcrição cronológica do vídeo (com timestamps em segundos) e gerar comentários realistas de espectadores e alguns de Suporte/Moderador.\n"
         "Regras obrigatórias:\n"
         "1. O array JSON 'messages' DEVE conter EXATAMENTE a quantidade de mensagens solicitada pelo usuário (nem menos, nem mais).\n"
@@ -320,12 +397,12 @@ def generate_chat_script_from_transcript(
         "5. Sincronize cada mensagem com o segundo exato (offset_seconds) logo após o apresentador falar sobre aquele assunto, pergunta ou comando (ex: 'digita 111').\n"
         "6. Varie os tamanhos, estilos e reações para parecer um chat vivo e autêntico.\n"
         "7. Retorne EXCLUSIVAMENTE um JSON válido no formato: "
-        '{"messages": [{"offset_seconds": 15, "author": "Nome", "text": "Mensagem", "is_moderator": false}]}'
+        '{"messages": [{"offset_seconds": 15, "author": "Nome", "text": "Mensagem", "is_moderator": false, "country": "Brasil", "language": "Português (BR)"}]}'
     )
     user_prompt = (
         f"Duração total do vídeo: {total_duration_seconds} segundos ({_format_mm_ss(total_duration_seconds)}).\n"
         f"Gere EXATAMENTE {target_count} mensagens bem espaçadas entre 0s e {total_duration_seconds}s.\n"
-        f"{gender_hint}{presenter_hint}{admin_hint}\n"
+        f"{gender_hint}{countries_hint}{replies_hint}{presenter_hint}{admin_hint}\n"
         f"{names_hint}{extra_hint}\n\n"
         f"TRANSCRIÇÃO DO VÍDEO:\n{transcript_block}"
     )
@@ -343,7 +420,7 @@ def generate_chat_script_from_transcript(
             f"Duração total do vídeo: {total_duration_seconds} segundos ({_format_mm_ss(total_duration_seconds)}).\n"
             f"Faltam {missing} mensagens. Gere EXATAMENTE mais {missing} mensagens novas e inéditas, "
             f"bem espaçadas entre 20s e {total_duration_seconds}s, evitando os segundos já usados ({used_offsets}).\n"
-            f"{_build_gender_instruction(female_percentage, missing)}{presenter_hint}{admin_hint}\n"
+            f"{_build_gender_instruction(female_percentage, missing)}{_build_audience_countries_instruction(audience_countries, missing)}{replies_hint}{presenter_hint}{admin_hint}\n"
             f"{names_hint}{extra_hint}\n\n"
             f"TRANSCRIÇÃO DO VÍDEO:\n{transcript_block}"
         )

@@ -140,4 +140,29 @@ describe('WebinarChatTimelineEditor (Roteiro do Chat Simulado com Paginação)',
       ])
     );
   });
+
+  it('filtra comentários do roteiro por país e exibe a bandeira/tag do país em cada mensagem', () => {
+    const list = [
+      { id: 'p-1', offset: 10, author: 'Ana Silva', text: 'Oi de SP!', country: 'Brasil', isModerator: false },
+      { id: 'p-2', offset: 20, author: 'Tiago Costa', text: 'Olá de Lisboa!', country: 'Portugal', isModerator: false },
+      { id: 'p-3', offset: 30, author: 'John Smith', text: 'Hello from Miami!', country: 'Estados Unidos', isModerator: false },
+    ];
+
+    render(<WebinarChatTimelineEditor messages={list} onChange={vi.fn()} pageSize={10} />);
+
+    expect(screen.getByTestId('comment-country-badge-p-1')).toHaveTextContent('Brasil');
+    expect(screen.getByTestId('comment-country-badge-p-2')).toHaveTextContent('Portugal');
+    expect(screen.getByTestId('comment-country-badge-p-3')).toHaveTextContent('Estados Unidos');
+
+    const filterSelect = screen.getByTestId('select-chat-script-country-filter');
+    fireEvent.change(filterSelect, { target: { value: 'Portugal' } });
+
+    expect(screen.getByText('Tiago Costa')).toBeInTheDocument();
+    expect(screen.queryByText('Ana Silva')).not.toBeInTheDocument();
+    expect(screen.queryByText('John Smith')).not.toBeInTheDocument();
+
+    fireEvent.change(filterSelect, { target: { value: 'all' } });
+    expect(screen.getByText('Ana Silva')).toBeInTheDocument();
+    expect(screen.getByText('John Smith')).toBeInTheDocument();
+  });
 });

@@ -248,11 +248,19 @@ class TranscribeVideoRequest(BaseModel):
     webinar_id: Optional[int] = None
 
 
+class AudienceCountryDistributionItem(BaseModel):
+    country: str = Field(..., min_length=2, max_length=60)
+    percentage: int = Field(..., ge=1, le=100)
+    language: str = Field(default="Português (BR)", min_length=2, max_length=60)
+
+
 class GenerateChatScriptRequest(BaseModel):
     webinar_id: Optional[int] = None
     transcript: Optional[List[TranscriptSegmentItem]] = Field(default=None, max_length=5000)
     message_count: int = Field(default=30, ge=5, le=150)
     female_percentage: int = Field(default=50, ge=0, le=100)
+    audience_countries: Optional[List[AudienceCountryDistributionItem]] = Field(default=None, max_length=15)
+    include_replies: bool = Field(default=True)
     presenter_name: Optional[str] = Field(default="", max_length=120)
     admin_names: Optional[str] = Field(default="", max_length=500)
     reference_names: Optional[str] = Field(default="", max_length=500)

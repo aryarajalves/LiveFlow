@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Menu } from 'lucide-react';
 import './App.css';
 import Sidebar from './components/Sidebar';
 import Login from './components/Login';
@@ -18,6 +19,7 @@ function App() {
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(null);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [selectedLiveWebinar, setSelectedLiveWebinar] = useState(null);
   const [activeTab, setActiveTab] = useState(() => {
     const saved = localStorage.getItem('active_tab');
@@ -282,11 +284,32 @@ function App() {
 
   return (
     <div className="app-container">
+      <header className="mobile-admin-topbar" data-testid="mobile-admin-topbar">
+        <div className="logo-container" style={{ paddingLeft: 0 }}>
+          <div className="logo-icon">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+              <path d="M8 5v14l11-7z" />
+            </svg>
+          </div>
+          <span className="logo-text">LiveFlow</span>
+        </div>
+        <button
+          type="button"
+          className="mobile-menu-toggle-btn"
+          onClick={() => setMobileMenuOpen(true)}
+          aria-label="Abrir menu"
+          data-testid="btn-open-mobile-menu"
+        >
+          <Menu size={20} />
+        </button>
+      </header>
       <Sidebar
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
         user={user}
         onLogout={handlePromptLogout}
+        isMobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
       />
       <main className="main-content" aria-label="Conteúdo Principal">
         {isSuperAdmin ? (

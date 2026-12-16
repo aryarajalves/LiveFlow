@@ -2,6 +2,7 @@ import React, { useState, useEffect, useContext } from 'react';
 import { Sparkles, X } from 'lucide-react';
 import { ToastContext } from '../../context/ToastContext';
 import VideoTranscribingModal from './VideoTranscribingModal';
+import AiAudienceCountriesSection from './AiAudienceCountriesSection';
 
 export default function AiChatScriptModal({
   isOpen,
@@ -13,6 +14,10 @@ export default function AiChatScriptModal({
   const { addToast } = useContext(ToastContext) || { addToast: () => {} };
   const [messageCount, setMessageCount] = useState(30);
   const [femalePercentage, setFemalePercentage] = useState(50);
+  const [audienceCountries, setAudienceCountries] = useState([
+    { country: 'Brasil', language: 'Português (BR)', percentage: 100 },
+  ]);
+  const [includeReplies, setIncludeReplies] = useState(true);
   const [presenterName, setPresenterName] = useState('');
   const [adminNames, setAdminNames] = useState('');
   const [referenceNames, setReferenceNames] = useState('');
@@ -33,6 +38,11 @@ export default function AiChatScriptModal({
   if (!isOpen) return null;
 
   const handleGenerate = async () => {
+    const totalCountryPct = audienceCountries.reduce((acc, c) => acc + (Number(c.percentage) || 0), 0);
+    if (totalCountryPct !== 100) {
+      addToast('A soma das porcentagens dos países deve totalizar 100%.', 'error');
+      return;
+    }
     setGenerating(true);
     setGeneratingModalOpen(true);
     try {
@@ -48,6 +58,12 @@ export default function AiChatScriptModal({
           transcript: Array.isArray(videoTranscript) && videoTranscript.length > 0 ? videoTranscript : null,
           message_count: Number(messageCount) || 30,
           female_percentage: Number(femalePercentage),
+          audience_countries: audienceCountries.map((c) => ({
+            country: c.country,
+            language: c.language,
+            percentage: Number(c.percentage) || 0,
+          })),
+          include_replies: Boolean(includeReplies),
           presenter_name: presenterName,
           admin_names: adminNames,
           reference_names: referenceNames,
@@ -90,7 +106,9 @@ export default function AiChatScriptModal({
         onClick={(e) => e.stopPropagation()}
         style={{
           width: '100%',
-          maxWidth: '520px',
+          maxWidth: '580px',
+          maxHeight: '90vh',
+          overflowY: 'auto',
           background: '#ffffff',
           borderRadius: '16px',
           padding: '22px 24px',
@@ -183,6 +201,40 @@ export default function AiChatScriptModal({
             style={{ width: '100%', accentColor: '#4f46e5', cursor: 'pointer' }}
           />
         </div>
+
+        <AiAudienceCountriesSection
+          countries={audienceCountries}
+          onChange={setAudienceCountries}
+        />
+
+        <label
+          style={{
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: '8px',
+            padding: '10px 12px',
+            borderRadius: '10px',
+            background: '#f8fafc',
+            border: '1px solid #e2e8f0',
+            cursor: 'pointer',
+          }}
+        >
+          <input
+            type="checkbox"
+            checked={includeReplies}
+            onChange={(e) => setIncludeReplies(e.target.checked)}
+            data-testid="checkbox-ai-include-replies"
+            style={{ marginTop: '2px', cursor: 'pointer' }}
+          />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+            <span style={{ fontSize: '13px', fontWeight: 600, color: '#0f172a' }}>
+              Gerar respostas aos comentários (ADM + Usuários)
+            </span>
+            <span style={{ fontSize: '11.5px', color: '#64748b', lineHeight: 1.35 }}>
+              ADM/Moderador responde dúvidas sobre o produto/oferta; usuários comuns respondem agradecimentos e interações sociais.
+            </span>
+          </div>
+        </label>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
           <label className="input-label">Nome de quem fala no vídeo (opcional)</label>

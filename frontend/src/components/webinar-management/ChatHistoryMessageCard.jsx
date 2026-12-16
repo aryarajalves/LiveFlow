@@ -1,6 +1,7 @@
-import React from 'react';
-import { Clock, ShieldCheck, Reply, Trash2 } from 'lucide-react';
+import React, { useState } from 'react';
+import { Clock, ShieldCheck, Reply, Trash2, MessageSquare } from 'lucide-react';
 import { formatVideoOffset } from './ChatHistoryActionModals';
+import ChatHistoryRepliesModal from './ChatHistoryRepliesModal';
 
 export default function ChatHistoryMessageCard({
   msg,
@@ -11,6 +12,7 @@ export default function ChatHistoryMessageCard({
   onDelete,
   formatDateTime,
 }) {
+  const [repliesModalOpen, setRepliesModalOpen] = useState(false);
   const reactEntries = Object.entries(msg.reactions || {}).filter(([, u]) => Array.isArray(u) && u.length > 0);
 
   return (
@@ -60,7 +62,7 @@ export default function ChatHistoryMessageCard({
                 border: '1px solid #a7f3d0',
               }}
             >
-              📱 {msg.authorPhone}
+              📱 {String(msg.authorPhone).replace(/\s+/g, '')}
             </span>
           )}
         </div>
@@ -138,44 +140,40 @@ export default function ChatHistoryMessageCard({
         </div>
       )}
       {replies.length > 0 && (
-        <div
-          style={{
-            marginTop: '10px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '6px',
-          }}
-        >
-          {replies.map((rep) => {
-            const isModReply = Boolean(rep.isModerator);
-            return (
-              <div
-                key={rep.id}
-                data-testid={isModReply ? `history-reply-moderator-${rep.id}` : `history-reply-${rep.id}`}
-                style={{
-                  padding: '8px 12px',
-                  borderRadius: '8px',
-                  background: isModReply ? '#eff6ff' : '#f8fafc',
-                  borderLeft: isModReply ? '3px solid #2563eb' : '3px solid #cbd5e1',
-                  fontSize: '12.5px',
-                  color: isModReply ? '#1e3a8a' : '#334155',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginBottom: '2px' }}>
-                  <strong style={{ color: isModReply ? '#1d4ed8' : '#0f172a' }}>{rep.authorName}</strong>
-                  {isModReply && (
-                    <span style={{ fontSize: '10.5px', fontWeight: 700, padding: '1px 7px', borderRadius: '999px', background: '#dbeafe', color: '#1d4ed8', border: '1px solid #93c5fd', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                      <ShieldCheck size={10} /> Moderador
-                    </span>
-                  )}
-                  <span style={{ color: '#64748b', fontSize: '11px' }}>({formatDateTime(rep.timestamp)})</span>
-                </div>
-                <span style={{ color: isModReply ? '#1e3a8a' : '#334155' }}>{rep.text}</span>
-              </div>
-            );
-          })}
+        <div style={{ marginTop: '10px' }}>
+          <button
+            type="button"
+            onClick={() => setRepliesModalOpen(true)}
+            data-testid={`btn-view-replies-${msg.id}`}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '5px 11px',
+              borderRadius: '8px',
+              border: '1px solid #c7d2fe',
+              background: '#eef2ff',
+              color: '#4338ca',
+              fontSize: '12px',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            <MessageSquare size={13} />
+            <span>
+              Ver {replies.length === 1 ? 'resposta (1)' : `respostas (${replies.length})`}
+            </span>
+          </button>
         </div>
       )}
+
+      <ChatHistoryRepliesModal
+        isOpen={repliesModalOpen}
+        parentMsg={msg}
+        replies={replies}
+        formatDateTime={formatDateTime}
+        onClose={() => setRepliesModalOpen(false)}
+      />
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { Plus, Trash2, Clock, ShieldCheck, User, Sparkles, Info, Pencil, Check, 
 import PaginationBar from './PaginationBar';
 import AiChatScriptModal from './AiChatScriptModal';
 import BulkDeleteCommentsModal from './BulkDeleteCommentsModal';
+import { getCountryFlag } from './AiAudienceCountriesSection';
 
 export default function WebinarChatTimelineEditor({
   messages = [],
@@ -25,6 +26,7 @@ export default function WebinarChatTimelineEditor({
   const [editText, setEditText] = useState('');
   const [editModerator, setEditModerator] = useState(false);
   const [selectedIds, setSelectedIds] = useState([]);
+  const [countryFilter, setCountryFilter] = useState('all');
   const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
   const hasTranscript = Array.isArray(videoTranscript) && videoTranscript.length > 0;
 
@@ -70,12 +72,24 @@ export default function WebinarChatTimelineEditor({
     if (editingId === id) setEditingId(null);
   };
 
-  const allSelected = messages.length > 0 && messages.every((m) => selectedIds.includes(m.id));
+  const countryCounts = messages.reduce((acc, m) => {
+    const key = (m.country || '').trim() || '__none__';
+    acc[key] = (acc[key] || 0) + 1;
+    return acc;
+  }, {});
+  const countryOptions = Object.keys(countryCounts).filter((k) => k !== '__none__').sort();
+  const filteredMessages = countryFilter === 'all'
+    ? messages
+    : countryFilter === '__none__'
+      ? messages.filter((m) => !(m.country || '').trim())
+      : messages.filter((m) => (m.country || '').trim() === countryFilter);
+
+  const allSelected = filteredMessages.length > 0 && filteredMessages.every((m) => selectedIds.includes(m.id));
   const toggleSelectAll = () => {
     if (allSelected) {
-      setSelectedIds([]);
+      setSelectedIds((prev) => prev.filter((id) => !filteredMessages.some((m) => m.id === id)));
     } else {
-      setSelectedIds(messages.map((m) => m.id));
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...filteredMessages.map((m) => m.id)])));
     }
   };
   const toggleSelectOne = (id) => {
@@ -124,9 +138,9 @@ export default function WebinarChatTimelineEditor({
     setEditingId(null);
   };
 
-  const totalPages = Math.max(1, Math.ceil(messages.length / pageSize));
+  const totalPages = Math.max(1, Math.ceil(filteredMessages.length / pageSize));
   const safePage = Math.min(currentPage, totalPages);
-  const paginatedMessages = messages.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const paginatedMessages = filteredMessages.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   return (
     <div className="chat-timeline-editor" data-testid="chat-timeline-editor">
@@ -281,31 +295,36 @@ export default function WebinarChatTimelineEditor({
                   onChange={toggleSelectAll}
                   data-testid="checkbox-select-all-comments"
                 />
-                <span>Selecionar todos ({messages.length})</span>
+                <span>Selecionar todos ({filteredMessages.length})</span>
               </label>
-              {selectedIds.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setBulkDeleteConfirmOpen(true)}
-                  data-testid="btn-bulk-delete-comments"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    padding: '6px 12px',
-                    borderRadius: '8px',
-                    border: 'none',
-                    background: '#dc2626',
-                    color: '#ffffff',
-                    fontSize: '12px',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                  }}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <select
+                  value={countryFilter}
+                  onChange={(e) => { setCountryFilter(e.target.value); setCurrentPage(1); }}
+                  aria-label="Filtrar comentários por país"
+                  data-testid="select-chat-script-country-filter"
+                  style={{ padding: '5px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#334155', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
                 >
-                  <Trash2 size={13} />
-                  <span>Excluir Selecionados ({selectedIds.length})</span>
-                </button>
-              )}
+                  <option value="all">🌍 Todos os países ({messages.length})</option>
+                  {countryOptions.map((c) => (
+                    <option key={c} value={c}>{getCountryFlag(c)} {c} ({countryCounts[c]})</option>
+                  ))}
+                  {countryCounts.__none__ > 0 && countryOptions.length > 0 && (
+                    <option value="__none__">Sem país ({countryCounts.__none__})</option>
+                  )}
+                </select>
+                {selectedIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setBulkDeleteConfirmOpen(true)}
+                    data-testid="btn-bulk-delete-comments"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 12px', borderRadius: '8px', border: 'none', background: '#dc2626', color: '#ffffff', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
+                  >
+                    <Trash2 size={13} />
+                    <span>Excluir Selecionados ({selectedIds.length})</span>
+                  </button>
+                )}
+              </div>
             </div>
             {paginatedMessages.map((msg) => (
               <div key={msg.id} className="timeline-message-row" data-testid={`timeline-item-${msg.id}`}>
@@ -398,6 +417,11 @@ export default function WebinarChatTimelineEditor({
                     <div className="timeline-content">
                       <div className="timeline-author">
                         <span>{msg.author}</span>
+                        {msg.country && (
+                          <span data-testid={`comment-country-badge-${msg.id}`} style={{ fontSize: '11px', fontWeight: 600, padding: '1px 7px', borderRadius: '999px', background: '#eef2ff', color: '#4338ca', border: '1px solid #c7d2fe' }}>
+                            {getCountryFlag(msg.country)} {msg.country}
+                          </span>
+                        )}
                         {msg.isModerator && (
                           <span className="moderator-tag">
                             <ShieldCheck size={11} /> Suporte
@@ -433,7 +457,7 @@ export default function WebinarChatTimelineEditor({
             <PaginationBar
               page={safePage}
               totalPages={totalPages}
-              totalItems={messages.length}
+              totalItems={filteredMessages.length}
               onPrev={() => setCurrentPage((p) => Math.max(1, p - 1))}
               onNext={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
               testIdPrefix="timeline-chat"

@@ -537,7 +537,7 @@ describe('Webinar Room Components (Sala de Live Simulada)', () => {
 
       expect(screen.getByTestId('chat-channel-tabs')).toBeInTheDocument();
       // O WhatsApp aparece em linha própria para mensagens de outros participantes, e fica oculto nas próprias mensagens ("Você")
-      expect(screen.getByTestId('chat-author-phone-m1')).toHaveTextContent('(11) 98888-7777');
+      expect(screen.getByTestId('chat-author-phone-m1')).toHaveTextContent('(11)98888-7777');
       expect(screen.getByTestId('chat-time-m1')).toHaveTextContent('14:40');
       expect(screen.getByTestId('chat-time-m1')).toHaveAttribute('title', '23/11/2026 às 14:40');
 
@@ -570,7 +570,7 @@ describe('Webinar Room Components (Sala de Live Simulada)', () => {
       // Alternar para Chat Admins
       fireEvent.click(screen.getByTestId('tab-chat-admin'));
       expect(screen.getByText('Oi equipe')).toBeInTheDocument();
-      expect(screen.getByTestId('chat-author-phone-a1')).toHaveTextContent('(11) 91111-2222');
+      expect(screen.getByTestId('chat-author-phone-a1')).toHaveTextContent('(11)91111-2222');
 
       fireEvent.change(screen.getByTestId('chat-input-field'), { target: { value: 'Mensagem interna' } });
       fireEvent.submit(screen.getByTestId('chat-input-form'));

@@ -197,7 +197,7 @@ export default function MeetParticipantTile({
           <div ref={volumeBoxRef} style={{ position: 'relative' }}>
             <button
               type="button"
-              className="btn-tile-maximize always-visible"
+              className={`btn-tile-maximize ${volumeOpen ? 'always-visible' : ''}`}
               onClick={() => setVolumeOpen((prev) => !prev)}
               title={isDeafened ? 'Fone silenciado' : `Volume de ${name}: ${peerVolume}%`}
               data-testid={`btn-peer-volume-${peer.id}`}

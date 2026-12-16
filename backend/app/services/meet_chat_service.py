@@ -21,7 +21,7 @@ def serialize_meet_chat_message(msg: MeetChatMessage) -> Dict[str, Any]:
     return {
         "id": msg.message_uid,
         "authorName": msg.author_name,
-        "authorPhone": msg.author_phone or "",
+        "authorPhone": "".join((msg.author_phone or "").split()),
         "text": msg.text,
         "parentId": msg.parent_uid,
         "reactions": msg.reactions or {},
@@ -57,7 +57,7 @@ def save_meet_chat_message(
             message_uid=msg_uid,
             channel=channel,
             author_name=str(payload.get("user_name") or "Participante")[:120],
-            author_phone=str(payload.get("phone") or default_phone or "")[:30],
+            author_phone="".join(str(payload.get("phone") or default_phone or "").split())[:30],
             text=text,
             parent_uid=payload.get("parent_id") or None,
             reactions={},
